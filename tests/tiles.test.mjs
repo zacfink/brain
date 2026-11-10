@@ -190,3 +190,15 @@ test("noHero: the front page rail never gets a hero piece", () => {
   for (const cols of [4, 12]) assert.ok(T.solve(rail, cols, 80, { noHero: true }).every(b => b.parts.every(q => q.role !== "hero")), `cols ${cols}`);
   assert.ok(T.solve(rail, 12, 80, {}).some(b => b.parts.some(q => q.role === "hero")));
 });
+
+test("automatic order learns from opens and keeps pins", () => {
+  const base = T.items(state, { today }).map(i => i.key);
+  const last = base[base.length - 1];
+  const learned = T.items({ ...state, usage: { [last]: 5 }, slot: "Tue afternoons" }, { today });
+  assert.ok(learned.map(i => i.key).indexOf(last) < base.indexOf(last), "a tile he opens a lot moves up");
+  assert.match(learned.find(i => i.key === last).why, /opened 5× on Tue afternoons/);
+  const pinned = T.items({ ...state, usage: { [last]: 5 }, pins: { [base[0]]: 3 } }, { today }).map(i => i.key);
+  assert.equal(pinned[3], base[0], "a pinned tile stays where he dropped it");
+  const saved = T.items({ ...state, layout: [last], usage: { [base[0]]: 9 } }, { today }).map(i => i.key);
+  assert.equal(saved[0], last, "a saved order still wins over learning");
+});

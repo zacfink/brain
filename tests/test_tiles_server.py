@@ -134,3 +134,23 @@ class CustomTilesTest(unittest.TestCase):
         (t,) = server.custom_tiles()
         self.assertFalse(os.path.exists(os.path.join(d, "pwned")))
         self.assertIn("refresh-allow", t["summary"])
+
+
+
+class UsageTest(unittest.TestCase):
+    def test_usage_counts_per_slot(self):
+        import datetime as dt, tempfile
+        from pathlib import Path
+        old = server.USAGE
+        with tempfile.TemporaryDirectory() as d:
+            server.USAGE = Path(d) / "usage.json"
+            try:
+                server.act_usage({"key": "nudges"}); server.act_usage({"key": "nudges"}); server.act_usage({"key": "t:music"})
+                now = server.usage_now()
+                self.assertEqual(now["usage"], {"nudges": 2, "t:music": 1})
+                self.assertIn(now["slot"].split()[1], server.PARTS)
+                self.assertEqual(server.usage_now(dt.datetime.now() + dt.timedelta(days=1))["usage"], {})
+                with self.assertRaises(ValueError):
+                    server.act_usage({"key": "bad|key"})
+            finally:
+                server.USAGE = old

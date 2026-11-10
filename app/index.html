@@ -890,6 +890,7 @@ function setLayout(v) {
 const SECTIONS = { cover: "#cover", next: ".tile.next", nudges: ".tile.nudges", projects: ".tile.projects", intern: ".tile.intern", agents: "#agentsTile",
   routines: "#routinesTile", ideas: ".tile.ideas", inbox: ".tile.ideas", habits: ".tile.habits", streak: ".tile.timeline", people: "#peopleTile", knows: "#knowsTile" };
 function openTile(k, from) {
+  api("/api/usage", { key: k }).catch(() => {});  // the automatic order learns which tiles he opens when
   if (k === "map") return $("mapTile").hidden ? toast("No map yet. Run graphify to build one.") : $("mapFull").click();
   if (k.startsWith("t:") || k === "decisions") return openDoc(tileList.find(i => i.key === k).path);  // a custom tile's page is its note
   const sec = document.querySelector(SECTIONS[k]), it = tileList.find(i => i.key === k);
@@ -930,7 +931,7 @@ addEventListener("resize", () => { if (page) { pg.style.transition = "none"; pla
 $("pageDone").onclick = () => closePage();
 $("tScrim").onclick = () => closePage();
 // Moving tiles: drag one onto another and it takes that spot. The order is saved in the notes (claude/layout.json),
-// so it stays put after refreshes and the phone uses it too. Settings → Tile order → By urgency undoes it.
+// so it stays put after refreshes and the phone uses it too. In Automatic, a drag pins just that tile. Settings → Tile order → Automatic undoes both.
 let drag = null, dragged = false, previewedOrder = null;
 const flipFrames = new Map();
 function saveOrder(order) {
@@ -992,7 +993,12 @@ function endTileDrag(e) {
   dragged = true; setTimeout(() => dragged = false);  // the click that ends a drag doesn't open the tile
   document.body.classList.remove("tile-dragging");
   clearDragFloat(d.bt); previewedOrder = null;
-  if (over) saveOrder(BT.moveTo(tileList.map(i => i.key), d.k, over.dataset.k));
+  if (over && S.layout?.length) saveOrder(BT.moveTo(tileList.map(i => i.key), d.k, over.dataset.k));
+  else if (over) {  // automatic order: pin just this tile where he dropped it; the rest keeps learning around it
+    const at = BT.moveTo(tileList.map(i => i.key), d.k, over.dataset.k).indexOf(d.k);
+    S.pins = { ...(S.pins || {}), [d.k]: at }; renderBoard("act");
+    api("/api/layout", { pins: S.pins }).catch(err => toast(err.message));
+  }
   else { boardHtml = ""; renderBoard("load"); }
 }
 addEventListener("pointerup", endTileDrag);
@@ -1011,7 +1017,7 @@ function drawSettings() {
   const seg = (vals, on) => vals.map(([v, l]) => `<button data-v="${v}" class="${v === on ? "on" : ""}">${l}</button>`).join("");
   $("segCover").innerHTML = seg([["short", "Short"], ["medium", "Medium"], ["long", "Long"]], coverLen);
   $("segLayout").innerHTML = seg([["front", "Front page"], ["tiles", "Tiles"], ["scroll", "Scroll"]], layout);
-  $("segOrder").innerHTML = seg([["auto", "By urgency"], ["mine", "As I moved them"]], S?.layout?.length ? "mine" : "auto");
+  $("segOrder").innerHTML = seg([["auto", "Automatic"], ["mine", "As I moved them"]], S?.layout?.length ? "mine" : "auto");
   // every tile, hidden ones too; lit = on the board. Saved in claude/layout.json, so the phone hides the same ones.
   const off = new Set(S?.hidden || []), all = S ? BT.items(S, { all: true, graphSummary: S.graph && { nodes: S.graph.nodes } }) : [];
   $("tilePicks").innerHTML = all.map(i => `<button class="pill sm${off.has(i.key) ? "" : " on"}" aria-pressed="${!off.has(i.key)}" data-k="${esc(i.key)}">${esc(i.title)}</button>`).join("");
@@ -1028,7 +1034,8 @@ settingsBtn.onclick = () => { drawThemes(); drawSettings(); settingsOpen(true); 
 $("setClose").onclick = $("setScrim").onclick = () => settingsOpen(false);
 $("segCover").onclick = e => { const b = e.target.closest("button"); if (!b) return; coverLen = b.dataset.v; setPref("cover", coverLen); drawSettings(); renderBoard("act"); };
 $("segOrder").onclick = e => {  // "As I moved them" is set by dragging a tile; this only turns it back off
-  const b = e.target.closest("button"); if (!b || b.dataset.v !== "auto" || !S?.layout?.length) return;
+  const b = e.target.closest("button"); if (!b || b.dataset.v !== "auto" || !(S?.layout?.length || Object.keys(S?.pins || {}).length)) return;
+  S.pins = {}; api("/api/layout", { pins: {} }).catch(err => toast(err.message));
   saveOrder([]); drawSettings();
 };
 $("tilePicks").onclick = e => {

@@ -13,6 +13,7 @@ import glob
 import http.server
 import json
 import os
+from pathlib import Path
 import random
 import re
 import secrets
@@ -315,6 +316,8 @@ def state():
         "theme": saved_theme(),
         "layout": saved_layout(),
         "hidden": saved_hidden(),
+        "pins": saved_pins(),
+        **usage_now(),
         "graph": graph_summary(),
         "predictions": predictions.stats(predictions.parse(read("claude/predictions.md"))),
         "has": {k: k in by_path for k in ("me.md", "now.md")},
@@ -491,6 +494,50 @@ def saved_hidden():
     return hidden if isinstance(hidden, list) else []
 
 
+def saved_pins():
+    """Tiles he dragged while the order is automatic: {key: spot}. They stay there; everything else reorders around them."""
+    pins = layout_file().get("pins")
+    return {k: v for k, v in pins.items() if isinstance(k, str) and isinstance(v, int) and 0 <= v < 100} if isinstance(pins, dict) else {}
+
+
+# How he uses Brain: tile opens per weekday + part of day. Mac-only and outside git, so opening a tile isn't a commit.
+USAGE = Path.home() / ".config/brain/usage.json"
+PARTS = ["nights", "mornings", "afternoons", "evenings"]
+
+
+def slot(now=None):
+    now = now or datetime.datetime.now()
+    h = now.hour
+    return now.strftime("%a"), 0 if h < 5 or h >= 22 else 1 if h < 12 else 2 if h < 17 else 3
+
+
+def usage_counts():
+    try:
+        d = json.loads(USAGE.read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def usage_now(now=None):
+    """Opens per tile in the current slot, for the automatic order: {"usage": {key: n}, "slot": "Tue afternoons"}."""
+    day, part = slot(now)
+    tail = f"|{day}|{part}"
+    return {"usage": {k[: -len(tail)]: n for k, n in usage_counts().items() if k.endswith(tail)},
+            "slot": f"{day} {PARTS[part]}"}
+
+
+def act_usage(body):
+    key = body.get("key")
+    if not isinstance(key, str) or not 0 < len(key) <= 80 or "|" in key:
+        raise ValueError("key must be a tile key")
+    day, part = slot()
+    c = usage_counts()
+    c[f"{key}|{day}|{part}"] = c.get(f"{key}|{day}|{part}", 0) + 1
+    USAGE.parent.mkdir(parents=True, exist_ok=True)
+    USAGE.write_text(json.dumps(c))
+
+
 def act_theme(body):
     theme = body.get("theme")
     if not isinstance(theme, str) or not re.fullmatch(r"[a-z]+/[a-z]+", theme):
@@ -502,12 +549,15 @@ def act_layout(body):
     """The tile order he set by moving tiles (keys like "next" or "t:music"; [] goes back to ordering by score) and/or
     the tiles he hid. Whichever the body leaves out is kept."""
     keys = lambda v: isinstance(v, list) and len(v) <= 100 and all(isinstance(k, str) and 0 < len(k) <= 80 for k in v)
-    if not ("order" in body or "hidden" in body):
-        raise ValueError("send order or hidden")
+    if not ("order" in body or "hidden" in body or "pins" in body):
+        raise ValueError("send order, hidden or pins")
+    if "pins" in body and not (isinstance(body["pins"], dict) and len(body["pins"]) <= 100
+                               and all(isinstance(k, str) and 0 < len(k) <= 80 and isinstance(v, int) and 0 <= v < 100 for k, v in body["pins"].items())):
+        raise ValueError("pins must map tile keys to spots")
     for f in ("order", "hidden"):
         if f in body and not keys(body[f]):
             raise ValueError(f"{f} must be a list of tile keys")
-    out = {"order": body.get("order", saved_layout()), "hidden": body.get("hidden", saved_hidden())}
+    out = {"order": body.get("order", saved_layout()), "hidden": body.get("hidden", saved_hidden()), "pins": body.get("pins", saved_pins())}
     write("claude/layout.json", json.dumps(out) + "\n")
 
 
@@ -697,6 +747,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                   "/api/idea": act_idea, "/api/project": act_project, "/api/habit-new": act_habit_new, "/api/theme": act_theme, "/api/layout": act_layout}
         path = urllib.parse.urlparse(self.path).path
         try:
+            if path == "/api/usage":  # a tile was opened: count it, no commit
+                act_usage(self.body())
+                return self.send(200, {"ok": True})
             if path == "/api/routines":  # slow (a claude call), so outside LOCK
                 return self.routines(self.body())
             with LOCK:

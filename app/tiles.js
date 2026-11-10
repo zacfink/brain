@@ -143,7 +143,15 @@ function items(S, o) {
   // A saved order (tiles he moved, claude/layout.json) wins over the scores; tiles it doesn't name follow in score order.
   // Tiles he hid in Settings (claude/layout.json "hidden") stay off the board on both; o.all keeps them, for that list.
   const saved = (S.layout || []).filter(k => all[k]), hid = new Set(o.all ? [] : S.hidden || []);
-  return [...saved, ...auto.filter(k => !saved.includes(k))].filter(k => !hid.has(k)).map(k => all[k]);
+  if (saved.length) return [...saved, ...auto.filter(k => !saved.includes(k))].filter(k => !hid.has(k)).map(k => all[k]);
+  // Automatic: urgency plus how he uses Brain (tiles he opens at this time of day move up), then his pins put back.
+  const used = k => Math.min(15, 4 * ((S.usage || {})[k] || 0));
+  const learned = Object.keys(all).sort((a, b) => (all[b].score + used(b)) - (all[a].score + used(a)) || rank(a) - rank(b));
+  for (const k of learned) { const n = (S.usage || {})[k] || 0; if (n >= 2 && S.slot) all[k].why = [all[k].why, `opened ${n}× on ${S.slot}`].filter(Boolean).join(" · "); }
+  const pins = Object.entries(S.pins || {}).filter(([k]) => all[k]).sort((a, b) => a[1] - b[1]);
+  const order = learned.filter(k => !(k in (S.pins || {})));
+  for (const [k, at] of pins) order.splice(Math.min(at, order.length), 0, k);
+  return order.filter(k => !hid.has(k)).map(k => all[k]);
 }
 
 // ---------- templates: shapes true to what an item holds, each part sized to its text ----------
