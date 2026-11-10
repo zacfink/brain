@@ -931,31 +931,71 @@ $("pageDone").onclick = () => closePage();
 $("tScrim").onclick = () => closePage();
 // Moving tiles: drag one onto another and it takes that spot. The order is saved in the notes (claude/layout.json),
 // so it stays put after refreshes and the phone uses it too. Settings → Tile order → By urgency undoes it.
-let drag = null, dragged = false;
+let drag = null, dragged = false, previewedOrder = null;
+const flipFrames = new Map();
 function saveOrder(order) {
   S.layout = order; renderBoard("act");
   api("/api/layout", { order }).catch(err => toast(err.message));
 }
+function previewOrder(order) {
+  if (previewedOrder && previewedOrder.join("\0") === order.join("\0")) return;
+  for (const [el, frame] of flipFrames) { cancelAnimationFrame(frame); el.style.translate = ""; el.style.transition = ""; }
+  flipFrames.clear();
+  const W = board.clientWidth, cols = BT.colsFor(W), cw = (W - (cols - 1) * BT.GAP) / cols;
+  const old = new Map([...board.querySelectorAll(".bt")].map(el => [el.dataset.k, el.getBoundingClientRect()]));
+  const itemsByKey = new Map(tileList.map(it => [it.key, it]));
+  const next = BT.solve(order.map(k => itemsByKey.get(k)).filter(Boolean), cols, cw, { cover: coverLen, fixed: true, noHero: layout === "front" });
+  const blocksByKey = new Map(next.map(b => [b.key, b]));
+  const g = { cw, rh: BT.ROW, gap: BT.GAP, cover: coverLen, radius: document.documentElement.dataset.family === "swiss" ? 0 : 20 };
+  for (const el of board.querySelectorAll(".bt")) {
+    const b = blocksByKey.get(el.dataset.k); if (!b || el === drag?.bt) continue;
+    const r = BT.renderBlock(itemsByKey.get(el.dataset.k), b, g);
+    el.innerHTML = r.html;
+    el.style.gridColumn = `${b.x0 + 1}/span ${b.c}`; el.style.gridRow = `${b.y0 + 1}/span ${b.r}`;
+  }
+  // FLIP the remaining pieces so they visibly slide into the spaces the drop would create.
+  for (const el of board.querySelectorAll(".bt")) {
+    const a = old.get(el.dataset.k), b = el.getBoundingClientRect();
+    if (!a || el === drag?.bt || (a.left === b.left && a.top === b.top)) continue;
+    el.style.transition = "none"; el.style.translate = `${a.left - b.left}px ${a.top - b.top}px`;
+    el.getBoundingClientRect(); el.style.transition = "translate .2s var(--ease)";
+    const frame = requestAnimationFrame(() => { el.style.translate = ""; flipFrames.delete(el); });
+    flipFrames.set(el, frame);
+  }
+  previewedOrder = order.slice();
+}
+function clearDragFloat(el) {
+  el.style.position = el.style.left = el.style.top = el.style.width = el.style.height = "";
+  el.style.translate = ""; el.classList.remove("dragging");
+}
 board.addEventListener("pointerdown", e => {
   const bt = e.target.closest(".bt");
-  if (bt && !e.button && !e.target.closest("[data-act], [data-all]")) drag = { k: bt.dataset.k, x: e.clientX, y: e.clientY, bt, on: false };
+  if (bt && !e.button && !e.target.closest("[data-act], [data-all]")) {
+    const r = bt.getBoundingClientRect(); drag = { k: bt.dataset.k, x: e.clientX, y: e.clientY, ox: e.clientX-r.left, oy: e.clientY-r.top, bt, on: false };
+  }
 });
 addEventListener("pointermove", e => {
   if (!drag || (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8)) return;
-  drag.on = true; drag.bt.classList.add("dragging"); drag.bt.style.translate = `${e.clientX - drag.x}px ${e.clientY - drag.y}px`;
+  if (!drag.on) {
+    const r = drag.bt.getBoundingClientRect(); drag.on = true; drag.bt.classList.add("dragging");
+    Object.assign(drag.bt.style, { position: "fixed", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  }
+  drag.bt.style.left = `${e.clientX - drag.ox}px`; drag.bt.style.top = `${e.clientY - drag.oy}px`;
   const over = document.elementsFromPoint(e.clientX, e.clientY).map(n => n.closest(".bt")).find(b => b && b !== drag.bt);
   board.querySelectorAll(".bt.drop").forEach(b => b !== over && b.classList.remove("drop")); over?.classList.add("drop");
+  if (over) previewOrder(BT.moveTo(tileList.map(i => i.key), drag.k, over.dataset.k));
 });
-addEventListener("pointerup", () => {
+function endTileDrag(e) {
   const d = drag; drag = null; if (!d?.on) return;
-  const over = board.querySelector(".bt.drop");
+  const over = e.type === "pointercancel" ? null : board.querySelector(".bt.drop");
   over?.classList.remove("drop");
-  // On a drop, leave the tile where the pointer let go: the view transition then glides it from there to its new spot
-  // (clearing the offset first made it snap back home, then slide). The repaint replaces it anyway.
-  if (!over) { d.bt.classList.remove("dragging"); d.bt.style.translate = ""; }
   dragged = true; setTimeout(() => dragged = false);  // the click that ends a drag doesn't open the tile
+  clearDragFloat(d.bt); previewedOrder = null;
   if (over) saveOrder(BT.moveTo(tileList.map(i => i.key), d.k, over.dataset.k));
-});
+  else { boardHtml = ""; renderBoard("load"); }
+}
+addEventListener("pointerup", endTileDrag);
+addEventListener("pointercancel", endTileDrag);
 board.addEventListener("click", e => {
   const bt = e.target.closest(".bt"); if (!bt || dragged) return;
   const a = e.target.closest("[data-act]"), all = e.target.closest("[data-all]");
