@@ -945,19 +945,8 @@ function previewOrder(order) {
   flipFrames.clear();
   const itemsByKey = new Map(tileList.map(it => [it.key, it])), shapes = new Map(blocks.map(b => [b.key, b]));
   const g = { cw, rh: BT.ROW, gap: BT.GAP, cover: coverLen, radius: document.documentElement.dataset.family === "swiss" ? 0 : 20 };
-  const occupied = [], placements = new Map();
-  const fits = (x, y, w, h) => {
-    if (x + w > cols) return false;
-    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) if (occupied[yy]?.[xx]) return false;
-    return true;
-  };
-  for (const key of order) {
-    const shape = shapes.get(key), item = itemsByKey.get(key); if (!shape || !item) continue;
-    const box = BT.renderBlock(item, shape, g), w = box.c, h = box.r;
-    let x = 0, y = 0; while (!fits(x, y, w, h)) { if (++x + w > cols) { x = 0; y++; } }
-    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) (occupied[yy] ||= [])[xx] = true;
-    placements.set(key, { x, y });
-  }
+  const rects = blocks.map(b => { const box = BT.renderBlock(itemsByKey.get(b.key), b, g); return { key: b.key, x: box.x0, y: box.y0, w: box.c, h: box.r }; });
+  const placements = BT.previewPositions(rects, order, cols); if (!placements) return;
   for (const el of board.querySelectorAll(".bt")) {
     const p = placements.get(el.dataset.k), shape = shapes.get(el.dataset.k); if (!p || !shape || el === drag?.bt) continue;
     const box = BT.renderBlock(itemsByKey.get(el.dataset.k), shape, g);

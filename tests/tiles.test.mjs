@@ -140,6 +140,19 @@ test("a saved order (tiles he moved) wins over the scores, and moveTo drops a ti
   assert.deepEqual(T.solve(its, 12, 110, { fixed: true }).map(b => b.key).slice(0, 2), ["inbox", "next"]);
 });
 
+test("drag preview keeps a valid layout steady and shifts only the tiles between positions", () => {
+  const rects = ["a", "b", "c"].map((key, i) => ({ key, x: i * 2, y: 0, w: 2, h: 1 }));
+  const still = T.previewPositions(rects, ["a", "b", "c"], 6);
+  assert.deepEqual([...still], [["a", { x: 0, y: 0 }], ["b", { x: 2, y: 0 }], ["c", { x: 4, y: 0 }]]);
+  const moved = T.previewPositions(rects, ["a", "c", "b"], 6);
+  assert.deepEqual([...moved], [["a", { x: 0, y: 0 }], ["c", { x: 2, y: 0 }], ["b", { x: 4, y: 0 }]]);
+  const placed = [...moved].map(([key, p]) => ({ ...rects.find(r => r.key === key), ...p }));
+  for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+    const a = placed[i], b = placed[j];
+    assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.key} and ${b.key} overlap`);
+  }
+});
+
 test("hidden tiles leave the board; o.all still lists them for Settings", () => {
   const keys = T.items({ ...state, hidden: ["inbox", "cover"] }, { today }).map(i => i.key);
   assert.ok(!keys.includes("inbox") && !keys.includes("cover") && keys.includes("next"));

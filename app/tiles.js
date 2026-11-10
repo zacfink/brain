@@ -386,8 +386,28 @@ function countdown(ms) {
 }
 // moveTo(keys, from, to) -> the order with `from` taken out and put where `to` was (a tile dropped on another)
 const moveTo = (keys, from, to) => { const k = keys.filter(x => x !== from), i = k.indexOf(to); if (i < 0) return keys; k.splice(keys.indexOf(from) < keys.indexOf(to) ? i + 1 : i, 0, from); return k; };
+// Preview a reorder without changing tile shapes. Keep each tile near its current cell when order and space allow.
+function previewPositions(rects, order, cols) {
+  const byKey = new Map(rects.map(r => [r.key, r])), placed = [], out = new Map();
+  const bottom = Math.max(0, ...rects.map(r => r.y + r.h)) + rects.reduce((n, r) => n + r.h, 0) + 1;
+  for (const key of order) {
+    const r = byKey.get(key); if (!r || r.w > cols) continue;
+    const prev = placed.at(-1); let best = null;
+    for (let y = 0; y <= bottom; y++) for (let x = 0; x + r.w <= cols; x++) {
+      if (prev && (y < prev.y || (y === prev.y && x <= prev.x))) continue;
+      if (placed.some(p => x < p.x + p.w && x + r.w > p.x && y < p.y + p.h && y + r.h > p.y)) continue;
+      const gap = prev ? (y === prev.y ? Math.max(0, x - prev.x - prev.w) : Math.max(0, y - prev.y - prev.h) * cols) : 0;
+      const cost = Math.abs(x - r.x) + 3 * Math.abs(y - r.y) + gap * 4;
+      if (!best || cost < best.cost) best = { key, x, y, w: r.w, h: r.h, cost };
+      if (!cost) break;
+    }
+    if (!best) return null;
+    placed.push(best); out.set(key, { x: best.x, y: best.y });
+  }
+  return out;
+}
 const colsFor = w => w >= 1500 ? 12 : w >= 1100 ? 10 : w >= 800 ? 8 : w >= 560 ? 6 : 4;
-const API = { moveTo, colsFor, nextUp, countdown, fit, strip, items, templates, solve, outline, renderPart, renderBlock, esc, ICONS, ROW, GAP };
+const API = { moveTo, previewPositions, colsFor, nextUp, countdown, fit, strip, items, templates, solve, outline, renderPart, renderBlock, esc, ICONS, ROW, GAP };
 if (typeof window !== "undefined") window.BrainTiles = API;
 if (typeof module !== "undefined" && module.exports) module.exports = API;
 })();
