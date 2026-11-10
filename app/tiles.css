@@ -12,6 +12,7 @@
 .bt [hidden] { display: none !important; }
 /* moving a tile: it follows the pointer above the rest; the tile it would take the place of lights up */
 .bt.dragging { z-index: 5; opacity: .85; user-select: none; }
+.tile-dragging, .tile-dragging * { user-select: none !important; -webkit-user-select: none !important; }
 .bt.dragging .bt-part, .bt.dragging .bt-outline path { pointer-events: none; cursor: grabbing; }
 .bt.drop .bt-outline path { stroke: var(--accent); stroke-width: 2; }
 .bt button { font: inherit; color: inherit; cursor: pointer; }

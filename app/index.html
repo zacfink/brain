@@ -977,7 +977,8 @@ board.addEventListener("pointerdown", e => {
 addEventListener("pointermove", e => {
   if (!drag || (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8)) return;
   if (!drag.on) {
-    const r = drag.bt.getBoundingClientRect(); drag.on = true; drag.bt.classList.add("dragging");
+    const r = drag.bt.getBoundingClientRect(); drag.on = true; drag.bt.classList.add("dragging"); document.body.classList.add("tile-dragging");
+    getSelection()?.removeAllRanges();
     Object.assign(drag.bt.style, { position: "fixed", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
   }
   drag.bt.style.left = `${e.clientX - drag.ox}px`; drag.bt.style.top = `${e.clientY - drag.oy}px`;
@@ -990,6 +991,7 @@ function endTileDrag(e) {
   const over = e.type === "pointercancel" ? null : board.querySelector(".bt.drop");
   over?.classList.remove("drop");
   dragged = true; setTimeout(() => dragged = false);  // the click that ends a drag doesn't open the tile
+  document.body.classList.remove("tile-dragging");
   clearDragFloat(d.bt); previewedOrder = null;
   if (over) saveOrder(BT.moveTo(tileList.map(i => i.key), d.k, over.dataset.k));
   else { boardHtml = ""; renderBoard("load"); }
