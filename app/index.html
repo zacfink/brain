@@ -951,7 +951,7 @@ function previewOrder(order) {
     const b = blocksByKey.get(el.dataset.k); if (!b || el === drag?.bt) continue;
     const r = BT.renderBlock(itemsByKey.get(el.dataset.k), b, g);
     el.innerHTML = r.html;
-    el.style.gridColumn = `${b.x0 + 1}/span ${b.c}`; el.style.gridRow = `${b.y0 + 1}/span ${b.r}`;
+    el.style.gridColumn = `${r.x0 + 1}/span ${r.c}`; el.style.gridRow = `${r.y0 + 1}/span ${r.r}`;
   }
   // FLIP the remaining pieces so they visibly slide into the spaces the drop would create.
   for (const el of board.querySelectorAll(".bt")) {
