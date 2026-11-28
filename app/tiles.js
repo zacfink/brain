@@ -127,7 +127,7 @@ function items(S, o) {
   // Custom tiles: one per tiles/*.md, opened as that note
   // the big number is the tile's own `count:` when it sets one (a price, a temperature), else how many rows it has, else nothing
   (S.tiles || []).forEach(t => mk("t:" + t.slug, t.title, ICONS[t.icon] ? t.icon : "doc", 20, { count: t.count || t.rows.length || "", path: t.path,
-    why: `${t.rows.length} item${t.rows.length === 1 ? "" : "s"}`, summary: t.summary || (t.rows[0] ? t.rows[0][0] : "Nothing yet."), rows: t.rows, body: t.body || "", spot: t.rows[0] || null }));
+    why: `${t.rows.length} item${t.rows.length === 1 ? "" : "s"}`, summary: t.summary || (t.rows[0] ? t.rows[0][0] : "Nothing yet."), rows: t.rows, body: t.body || "", view: t.view || null, spot: t.rows[0] || null }));
 
   // Cover last: it scores 90 when nothing else is due
   const n = S.now || {}, proj = (S.projects || []).find(p => p.slug === n.project);

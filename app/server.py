@@ -219,6 +219,38 @@ def refresh_allowed(cmd):
         return False
 
 
+def field_text(v):
+    return ", ".join(str(x) for x in v) if isinstance(v, list) else ("" if v is None else str(v))
+
+
+def folder_view(meta):
+    """A tile with `from: <folder>` becomes a live view of that folder's notes, like an Obsidian Base:
+    `view: table|board`, `columns: [a, b]` (frontmatter fields; default: the first five seen), `group: field` (board
+    columns), `sort: field` (prefix - for descending), `where: field=value` (only notes with that value)."""
+    folder = str(meta["from"]).strip("/")
+    items = []
+    for d in build.load_notes():
+        if os.path.dirname(d["path"]).replace(os.sep, "/") != folder:
+            continue
+        fields = {k: field_text(v) for k, v in d["meta"].items() if k not in ("title", "name")}
+        items.append({"path": d["path"].replace(os.sep, "/"), "title": str(d["title"]), "fields": fields})
+    for cond in build.as_list(meta.get("where")):
+        k, _, v = str(cond).partition("=")
+        items = [i for i in items if i["fields"].get(k.strip(), "").lower() == v.strip().lower()]
+    cols = [str(c) for c in build.as_list(meta.get("columns"))]
+    if not cols:
+        for i in items:
+            cols += [k for k in i["fields"] if k not in cols]
+        cols = cols[:5]
+    key = str(meta.get("sort") or "")
+    if key:
+        desc, key = key.startswith("-"), key.lstrip("-")
+        val = (lambda i: i["title"].lower()) if key == "title" else (lambda i: i["fields"].get(key, "").lower())
+        items = sorted((i for i in items if val(i)), key=val, reverse=desc) + [i for i in items if not val(i)]  # blanks last
+    return {"kind": "board" if meta.get("view") == "board" else "table", "columns": cols,
+            "group": str(meta.get("group") or (cols[0] if cols else "")), "items": items}
+
+
 def custom_tiles():
     """tiles/*.md: one tile each. Frontmatter title/icon/refresh; each "- a · b" line is a row.
     refresh is a shell command (cwd = notes) that rewrites the file; it runs at most every 5 min, and only if it's
@@ -238,7 +270,10 @@ def custom_tiles():
                 pass
         meta, body = build.parse_frontmatter(read(rel))
         rows = [[p.strip() for p in (l[2:].split(" · ", 1) + [""])[:2]] for l in body.splitlines() if l.startswith("- ")]
-        out.append({"slug": os.path.basename(path)[:-3], "path": rel, "title": meta.get("title") or os.path.basename(path)[:-3],
+        view = folder_view(meta) if meta.get("from") else None
+        if view:
+            rows = [[i["title"], i["fields"].get(view["columns"][0], "") if view["columns"] else ""] for i in view["items"]]
+        out.append({"view": view, "slug": os.path.basename(path)[:-3], "path": rel, "title": meta.get("title") or os.path.basename(path)[:-3],
                     "icon": meta.get("icon", "doc"), "summary": note or meta.get("summary", ""), "count": meta.get("count", ""), "rows": rows,
                     "body": body[:20000]})  # the phone shows the note as the tile's page
     return out

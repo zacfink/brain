@@ -314,6 +314,21 @@ a.it-row:hover { background: var(--tile-2); }
 .scrim.on { opacity: 1; pointer-events: auto; }
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(820px, 100%); background: var(--tile); border-left: 1px solid var(--line); z-index: 21;
   transform: translateX(104%); transition: transform .45s var(--ease); display: flex; flex-direction: column; }
+.fview { overflow: auto; }
+.ftable { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ftable th { text-align: left; position: sticky; top: 0; background: var(--tile); border-bottom: 1px solid var(--line); }
+.ftable th button { all: unset; cursor: pointer; padding: 8px 10px; display: block; font-weight: 700; font-size: 12px; text-transform: capitalize; color: var(--muted); }
+.ftable th button:hover, .ftable th button:focus-visible { color: var(--ink); }
+.ftable td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.ftable td.nw { white-space: nowrap; }
+.ftable tr:hover td { background: var(--tile-2); }
+.fboard { display: flex; gap: 14px; align-items: flex-start; overflow-x: auto; padding-bottom: 8px; }
+.fboard section { flex: 0 0 240px; background: var(--tile-2); border-radius: 14px; padding: 10px; }
+.fboard h4 { margin: 2px 4px 10px; font-size: 13px; text-transform: capitalize; }
+.fboard h4 span { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.fcard { background: var(--tile); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; display: grid; gap: 3px; font-size: 14px; }
+.fcard small { color: var(--muted); font-size: 12px; }
+.fcard small b { font-weight: 600; text-transform: capitalize; }
 .backlinks { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; }
 .backlinks h4 { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .backlinks ul { margin: 0; padding: 0; list-style: none; }
@@ -898,9 +913,35 @@ const SECTIONS = { cover: "#cover", next: ".tile.next", nudges: ".tile.nudges", 
 function openTile(k, from) {
   api("/api/usage", { key: k }).catch(() => {});  // the automatic order learns which tiles he opens when
   if (k === "map") return $("mapTile").hidden ? toast("No map yet. Run graphify to build one.") : $("mapFull").click();
-  if (k.startsWith("t:") || k === "decisions") return openDoc(tileList.find(i => i.key === k).path);  // a custom tile's page is its note
+  const ti = tileList.find(i => i.key === k);
+  if (ti?.view) return openPage(from, ti.title, `${ti.view.items.length} notes in ${ti.path.replace("tiles/", "")} · from ${ti.view.items[0]?.path.split("/")[0] || "?"}/`, viewNode(ti.view), k);
+  if (k.startsWith("t:") || k === "decisions") return openDoc(ti.path);  // a custom tile's page is its note
   const sec = document.querySelector(SECTIONS[k]), it = tileList.find(i => i.key === k);
   if (sec) openPage(from, it ? it.title : k, it ? it.why : "", sec, k);
+}
+// A folder view tile (tiles/*.md with `from:`), drawn as a sortable table or a board grouped by one field.
+function viewNode(v) {
+  const el = document.createElement("div"); el.className = "fview";
+  let key = null, desc = false;
+  const label = c => c === "title" ? "Name" : c.replace(/_/g, " ");
+  const val = (i, c) => c === "title" ? i.title : (i.fields[c] || "");
+  const link = i => `<a href="#" data-link="${esc(i.path)}" data-abs="1">${esc(i.title)}</a>`;
+  const draw = () => {
+    let items = v.items.slice();
+    if (key) items = items.filter(i => val(i, key)).sort((a, b) => val(a, key).localeCompare(val(b, key), undefined, { numeric: true }) * (desc ? -1 : 1)).concat(items.filter(i => !val(i, key)));
+    if (v.kind === "board") {
+      const groups = new Map(); items.forEach(i => { const g = val(i, v.group) || "—"; groups.set(g, [...(groups.get(g) || []), i]); });
+      el.innerHTML = `<div class="fboard">${[...groups].map(([g, list]) => `<section><h4>${esc(g)} <span>${list.length}</span></h4>${list.map(i =>
+        `<div class="fcard">${link(i)}${v.columns.filter(c => c !== v.group && val(i, c)).map(c => `<small><b>${esc(label(c))}</b> ${inline(val(i, c))}</small>`).join("")}</div>`).join("")}</section>`).join("")}</div>`;
+    } else {
+      const cols = ["title", ...v.columns];
+      el.innerHTML = `<table class="ftable"><thead><tr>${cols.map(c => `<th><button data-sortk="${esc(c)}">${esc(label(c))}${key === c ? (desc ? " ↓" : " ↑") : ""}</button></th>`).join("")}</tr></thead>
+        <tbody>${items.map(i => `<tr>${cols.map(c => `<td${val(i, c).length <= 24 ? ' class="nw"' : ""}>${c === "title" ? link(i) : inline(val(i, c))}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    }
+    if (!v.items.length) el.innerHTML = `<div class="empty">No notes in that folder yet.</div>`;
+  };
+  el.addEventListener("click", e => { const b = e.target.closest("[data-sortk]"); if (!b) return; const c = b.dataset.sortk; desc = key === c ? !desc : false; key = c; draw(); });
+  draw(); return el;
 }
 let page = null, settle = null;
 const pg = $("page");
