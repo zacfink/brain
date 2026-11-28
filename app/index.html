@@ -950,13 +950,14 @@ function setLayout(v) {
 
 // Opening a tile: the real section moves out of #grid into the page, which grows from the tile's box; Done/Esc/outside puts it back.
 const SECTIONS = { cover: "#cover", next: ".tile.next", nudges: ".tile.nudges", projects: ".tile.projects", intern: ".tile.intern", agents: "#agentsTile",
-  routines: "#routinesTile", ideas: ".tile.ideas", inbox: ".tile.ideas", habits: ".tile.habits", streak: ".tile.timeline", people: "#peopleTile", knows: "#knowsTile" };
+  routines: "#routinesTile", ideas: ".tile.ideas", habits: ".tile.habits", streak: ".tile.timeline", people: "#peopleTile", knows: "#knowsTile" };
 function openTile(k, from) {
   api("/api/usage", { key: k }).catch(() => {});  // the automatic order learns which tiles he opens when
   if (k === "map") return $("mapTile").hidden ? toast("No map yet. Run graphify to build one.") : $("mapFull").click();
   const ti = tileList.find(i => i.key === k);
   if (ti?.view) return openPage(from, ti.title, `${ti.view.items.length} notes in ${ti.path.replace("tiles/", "")} · from ${ti.view.items[0]?.path.split("/")[0] || "?"}/`, viewNode(ti.view), k);
-  if (k.startsWith("t:") || k === "decisions") return openDoc(ti.path);  // a custom tile's page is its note
+  if (k.startsWith("t:") || k === "decisions") return openDoc(ti.path);
+  if (k === "inbox") return openDoc("inbox.md");  // a custom tile's page is its note
   const sec = document.querySelector(SECTIONS[k]), it = tileList.find(i => i.key === k);
   if (sec) openPage(from, it ? it.title : k, it ? it.why : "", sec, k);
 }
