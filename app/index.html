@@ -580,7 +580,7 @@ body.front .fp { display: block; }
     <small id="kindHint">Claude files it next session</small>
   </div>
   <div class="results" id="pResults"></div>
-  <footer><span><kbd>↵</kbd>capture</span><span><kbd>↑↓</kbd>jump to a page</span><span><kbd>tab</kbd>change type</span><span><kbd>esc</kbd>close</span></footer>
+  <footer><span><kbd>↵</kbd><span id="pEnter">capture</span></span><span><kbd>⇧↵</kbd>capture</span><span><kbd>↑↓</kbd>jump to a page</span><span><kbd>tab</kbd>change type</span><span><kbd>esc</kbd>close</span></footer>
 </div>
 <div class="toast" id="toast"><span id="toastMsg"></span><button id="toastUndo" hidden>Undo</button></div>
 
@@ -1763,7 +1763,7 @@ function resolve(base, href) {
 }
 
 /* ---------- palette ---------- */
-let kind = "note", sel = -1, results = [];
+let kind = "note", sel = -1, results = [], pick0 = -1;
 function openPalette(k = "note", q = "") {
   kind = k; sel = q ? 0 : -1;
   document.querySelectorAll(".kind").forEach(b => b.classList.toggle("on", b.dataset.kind === kind));
@@ -1795,7 +1795,11 @@ function search() {
   if (sel >= results.length) sel = results.length - 1;
   const sugs = q ? [] : (S?.routines?.suggestions || []);
   if (q.length >= 3 && q !== lastFull) fullText(q);
-  $("pResults").innerHTML = results.map((r, k) => `<div class="res ${k === sel ? "sel" : ""}" data-k="${k}">${I.note}<b>${esc(r.title)}</b><span>${r.snippet ? esc(r.snippet) : esc(r.kind)}</span></div>`).join("")
+  // Sort it: a short note-type entry that matches a page's title is a search (↵ opens it); anything else is a capture.
+  // ponytail: word count + title match is the whole heuristic; shift+↵ always captures if it guesses wrong.
+  pick0 = sel >= 0 ? sel : kind === "note" && q.split(/\s+/).length <= 4 && results[0] && !results[0].snippet ? 0 : -1;
+  $("pEnter").textContent = pick0 >= 0 ? "open" : "capture";
+  $("pResults").innerHTML = results.map((r, k) => `<div class="res ${k === pick0 ? "sel" : ""}" data-k="${k}">${I.note}<b>${esc(r.title)}</b><span>${r.snippet ? esc(r.snippet) : esc(r.kind)}</span></div>`).join("")
     + sugs.map((g, k) => `<div class="res" data-sug="${k}">${I.flame}<b>${esc(g.title)}</b><span>suggested routine · ${esc(g.schedule)}</span></div>`).join("");
 }
 // Inside-the-notes hits (server full-text search), added under the title matches once typing pauses.
@@ -1824,7 +1828,7 @@ $("pInput").addEventListener("keydown", async e => {
   else if (e.key === "Tab") { e.preventDefault(); const ks = ["note", "idea", "todo", "person", "routine"]; openPalette(ks[(ks.indexOf(kind) + (e.shiftKey ? ks.length - 1 : 1)) % ks.length], $("pInput").value); }
   else if (e.key === "Enter") {
     e.preventDefault();
-    if (sel >= 0 && results[sel]) { closePalette(); return openAny(results[sel].path); }
+    if (!e.shiftKey && pick0 >= 0 && results[pick0]) { closePalette(); return openAny(results[pick0].path); }
     const text = $("pInput").value.trim(); if (!text) return;
     try { await api("/api/capture", { kind, text }); closePalette(); celebrate($("openPalette"), 14); toast(kind === "routine" ? "Setting it up, paused. The agents chip shows when it's done." : pick(CAPTURE)); load(); }
     catch (err) { toast(err.message); }
