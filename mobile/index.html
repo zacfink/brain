@@ -114,6 +114,14 @@ button { cursor: pointer; }
 .types button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 textarea { width: 100%; min-height: 160px; background: var(--tile); border: 1px solid var(--line); border-radius: 14px; padding: 14px; font-size: 16px; resize: vertical; outline: none; }
 textarea:focus, input:focus { border-color: var(--accent); }
+#rText { min-height: 70vh; font: 15px/1.5 ui-monospace, Menlo, monospace; }
+#sInput { flex: 1; min-width: 0; background: var(--tile); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 16px; outline: none; }
+.hits { list-style: none; margin: 0; padding: 0; }
+.hits li { padding: 12px 4px; border-bottom: 1px solid var(--line); display: grid; gap: 3px; cursor: pointer; }
+.hits li small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.backlinks { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); }
+.backlinks h4 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.backlinks ul { list-style: none; margin: 0; padding: 0; } .backlinks li { padding: 7px 0; }
 .go { width: 100%; margin-top: 12px; height: 50px; border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 16px; }
 .go:disabled { opacity: .4; }
 label { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
@@ -373,6 +381,7 @@ body.front #board { margin-top: 22px; }
 <div class="bar">
   <h1 id="greet">Brain</h1><span class="dot" id="syncDot" title="Sync status"></span><button class="island" id="island" aria-label="Agent runs" aria-haspopup="true"><i></i><span id="itxt"></span></button><span class="sp"></span>
   <span class="date" id="dateNow"></span>
+  <button class="ib" id="openSearch" aria-label="Search notes"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
   <button class="ib" id="refresh" aria-label="Refresh"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button>
   <button class="ib" id="openSettings" aria-label="Settings"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15.1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   <div class="ilist" id="ilist" role="menu"></div>
@@ -411,8 +420,14 @@ body.front #board { margin-top: 22px; }
 </section>
 
 <section class="sheet" id="reader" aria-label="Note">
-  <header><button class="ib" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg></button><span class="p" id="rPath"></span></header>
+  <header><button class="ib" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg></button><span class="p" id="rPath"></span><button class="ib" id="rEdit" aria-label="Edit note" hidden><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button class="pill sm" id="rSave" hidden>Save</button></header>
   <div class="body md" id="rBody"></div>
+  <div class="body" id="rEditWrap" hidden><textarea id="rText" spellcheck="true" aria-label="Note text"></textarea></div>
+</section>
+
+<section class="sheet" id="search" aria-label="Search notes">
+  <header><button class="ib" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button><input id="sInput" type="search" placeholder="Search every note" autocomplete="off" aria-label="Search every note"></header>
+  <div class="body" id="sOut"></div>
 </section>
 
 <section class="sheet" id="settings" aria-label="Settings">
@@ -987,6 +1002,7 @@ $("mapOut").addEventListener("click", e => { const b = e.target.closest("[data-n
 /* ---------- note reader ---------- */
 function inline(s) {
   s = esc(s);
+  s = s.replace(/\[\[([^\]|#]+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (m, n, h, a) => `<a href="#" class="wiki" data-wiki="${n.trim()}">${a || n}</a>`);
   s = s.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[\s(])_([^_]+)_(?=[\s).,]|$)/g, "$1<i>$2</i>");
   s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, h) => /^https?:/.test(h.replace(/&amp;/g, "&"))
     ? `<a href="${h}" target="_blank" rel="noopener">${t}</a>` : `<a href="#" data-link="${h}">${t}</a>`);
@@ -1038,13 +1054,88 @@ function renderDoc(text) {
     .map(([k, v]) => `<span><b>${esc(k)}</b> ${esc(v.replace(/^\[|\]$/g, ""))}</span>`).join("");
   return (chips ? `<div class="fm">${chips}</div>` : "") + md(body);
 }
-let readerPath = "";
+let readerPath = "", reader = null;  // reader = { path, text, sha } of the open note
+const unb64 = c => new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\n/g, "")), ch => ch.charCodeAt(0)));
 async function openDoc(path) {
-  readerPath = path; $("rPath").textContent = path; $("rBody").innerHTML = `<p class="empty">Loading…</p>`; open("reader");
-  try { const r = await gh(path), html = r.ok ? renderDoc(await r.text()) : `<p class="empty">Couldn't load it (GitHub ${r.status}).</p>`;
-    if (readerPath === path) $("rBody").innerHTML = html; }  // a note opened after this one wins
-  catch (e) { if (readerPath === path) $("rBody").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  readerPath = path; reader = null; $("rPath").textContent = path; $("rBody").innerHTML = `<p class="empty">Loading…</p>`;
+  editMode(false); $("rEdit").hidden = true; open("reader");
+  try {
+    const r = await gh(path, { headers: { Accept: "application/vnd.github+json" } });
+    if (readerPath !== path) return;  // a note opened after this one wins
+    if (!r.ok) { $("rBody").innerHTML = `<p class="empty">Couldn't load it (GitHub ${r.status}).</p>`; return; }
+    const j = await r.json(); reader = { path, text: unb64(j.content || ""), sha: j.sha };
+    $("rBody").innerHTML = renderDoc(reader.text); $("rEdit").hidden = false;
+    const idx = await searchIndex().catch(() => null);
+    if (idx && readerPath === path) $("rBody").insertAdjacentHTML("beforeend", backlinksHtml(path, idx));
+  } catch (e) { if (readerPath === path) $("rBody").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
 }
+function editMode(on) {
+  $("rBody").hidden = on; $("rEditWrap").hidden = !on; $("rSave").hidden = !on; $("rEdit").hidden = on || !reader;
+  if (on) { $("rText").value = reader.text; setTimeout(() => $("rText").focus(), 50); }
+}
+$("rEdit").onclick = () => reader && editMode(true);
+// Saves straight to GitHub. The sha makes GitHub refuse the save if the note changed since it was opened (Claude or
+// the Mac edited it), so nothing is overwritten; the Mac picks the commit up on its next pull.
+$("rSave").onclick = async () => {
+  const text = $("rText").value; if (!reader) return;
+  if (text === reader.text) return editMode(false);
+  $("rSave").disabled = true;
+  try {
+    const r = await gh(reader.path, { method: "PUT", body: JSON.stringify({ message: `phone: edit ${reader.path}`, content: b64(text), sha: reader.sha }) });
+    if (r.status === 409 || r.status === 422) throw new Error("This note changed since you opened it. Copy your edit, then reopen the note.");
+    if (!r.ok) throw new Error(`Couldn't save (GitHub ${r.status}).`);
+    reader.sha = (await r.json()).content.sha; reader.text = text; idxCache = null;
+    $("rBody").innerHTML = renderDoc(text); editMode(false); toast("Saved");
+  } catch (e) { toast(e.message); }
+  $("rSave").disabled = false;
+};
+
+/* ---------- search, [[links]], linked from: over phone/search.json, which the Action writes ---------- */
+let idxCache = null;
+async function searchIndex() {
+  if (idxCache) return idxCache;
+  const r = await gh("phone/search.json");
+  if (!r.ok) throw new Error(r.status === 404 ? "Search needs the notes repo's Brain action to run once." : `GitHub said ${r.status}.`);
+  return (idxCache = await r.json());
+}
+const stemOf = p => p.split("/").pop().replace(/\.md$/, "").toLowerCase();
+function wikiTarget(name, idx) {
+  const n = name.trim().toLowerCase();
+  return (idx.find(d => stemOf(d.p) === n || d.p.replace(/\.md$/, "").toLowerCase() === n) || idx.find(d => d.t.toLowerCase() === n))?.p || null;
+}
+function backlinksHtml(path, idx) {
+  const me = idx.find(d => d.p === path), stem = stemOf(path), names = [me?.t.toLowerCase(), stem.replace(/-/g, " ")].filter(n => n && n.length >= 4);
+  const links = d => [...d.b.matchAll(/\[\[([^\]|#]+)/g)].some(m => wikiTarget(m[1], idx) === path) || [...d.b.matchAll(/\]\(([^)\s]+\.md)/g)].some(m => !/^https?:/.test(m[1]) && m[1].split("/").pop().toLowerCase() === stem + ".md");
+  const others = idx.filter(d => d.p !== path), linked = others.filter(links);
+  const named = others.filter(d => !linked.includes(d) && names.some(n => d.b.toLowerCase().includes(n))).slice(0, 30);
+  const row = d => `<li><a href="#" data-open="${esc(d.p)}">${esc(d.t)}</a></li>`;
+  if (!linked.length && !named.length) return "";
+  return `<div class="backlinks">${linked.length ? `<h4>Linked from ${linked.length}</h4><ul>${linked.map(row).join("")}</ul>` : ""}`
+    + `${named.length ? `<h4>Mentioned in ${named.length}</h4><ul>${named.map(row).join("")}</ul>` : ""}</div>`;
+}
+function searchNotes(q, idx) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return [];
+  return idx.map(d => {
+    const low = d.b.toLowerCase(), t = d.t.toLowerCase();
+    if (!words.every(w => low.includes(w) || t.includes(w))) return null;
+    const i = Math.min(...words.map(w => low.indexOf(w)).filter(x => x >= 0), Infinity), at = i === Infinity ? 0 : i;
+    const snip = d.b.slice(Math.max(d.b.lastIndexOf("\n", at) + 1, at - 50), at + 110).split("\n")[0];
+    return { d, snip, score: words.reduce((s, w) => s + 10 * t.includes(w) + Math.min(low.split(w).length - 1, 20), 0) };
+  }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 30);
+}
+let sTimer;
+async function runSearch() {
+  const q = $("sInput").value.trim();
+  if (!q) { $("sOut").innerHTML = ""; return; }
+  try {
+    const idx = await searchIndex(); if ($("sInput").value.trim() !== q) return;
+    const hits = searchNotes(q, idx);
+    $("sOut").innerHTML = hits.length ? `<ul class="hits">${hits.map(h => `<li data-open="${esc(h.d.p)}"><b>${esc(h.d.t)}</b><small>${esc(h.snip)}</small></li>`).join("")}</ul>`
+      : `<p class="empty">Nothing matches "${esc(q)}".</p>`;
+  } catch (e) { $("sOut").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+}
+$("openSearch").onclick = () => { open("search"); $("sOut").innerHTML ||= `<p class="empty">Searches the text of every note.</p>`; setTimeout(() => $("sInput").focus(), 60); searchIndex().catch(() => {}); };
+$("sInput").addEventListener("input", () => { clearTimeout(sTimer); sTimer = setTimeout(runSearch, 150); });
 
 /* ---------- sheets, capture, settings ---------- */
 function open(id) { $(id).classList.add("on"); }
@@ -1138,7 +1229,7 @@ $("refresh").onclick = () => { reflow = true; refresh(true); };
 
 document.addEventListener("click", e => {
   const hd = e.target.closest("header[data-sec]"); if (hd) return fold(hd);
-  const t = e.target.closest("[data-nudge],[data-idea],[data-habit],[data-open],[data-link],[data-expand],#allIdeas,#allSessions,#allIntern");
+  const t = e.target.closest("[data-nudge],[data-idea],[data-habit],[data-open],[data-link],[data-wiki],[data-expand],#allIdeas,#allSessions,#allIntern");
   if (!t) return;
   if (t.dataset.nudge || t.dataset.idea || t.dataset.habit) tap();
   if (t.dataset.expand !== undefined) return t.classList.toggle("full");
@@ -1160,6 +1251,7 @@ document.addEventListener("click", e => {
     return setTimeout(() => act("habit", { id: h.id, status: on ? "on" : "off" }), calm() ? 0 : 280);
   }
   if (t.dataset.open) return openDoc(t.dataset.open);
+  if (t.dataset.wiki) { e.preventDefault(); return searchIndex().then(idx => { const p = wikiTarget(t.dataset.wiki, idx); p ? openDoc(p) : toast(`No note called "${t.dataset.wiki}" yet.`); }).catch(e2 => toast(e2.message)); }
   if (t.dataset.link) { e.preventDefault(); const base = readerPath.split("/").slice(0, -1); const parts = [...base, ...t.dataset.link.split("#")[0].split("/")];
     const out = []; parts.forEach(p => p === ".." ? out.pop() : p && p !== "." && out.push(p)); if (/\.md$/.test(out.join("/"))) openDoc(out.join("/")); }
 });

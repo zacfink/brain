@@ -96,6 +96,9 @@ class ApplyQueueTest(unittest.TestCase):
         self.assertIn("Ask before long builds", read(notes, "claude/habits.md"))
         self.assertEqual(set(state["sessions"][0]), {"path", "title", "date", "tldr"})  # the phone only gets what it shows
         self.assertNotIn("notes", state)
+        index = json.loads(read(notes, "phone/search.json"))  # every note's text, for search and links on the phone
+        self.assertTrue(any(d["p"] == "inbox.md" and "Buy a sensor" in d["b"] for d in index))
+        self.assertEqual(set(index[0]), {"p", "t", "b"})
 
     def test_theme_pick_from_the_phone_becomes_the_shared_theme(self):
         notes = notes_copy()

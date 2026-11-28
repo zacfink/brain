@@ -101,6 +101,10 @@ def main():
     state["applied"], state["failed"] = applied, failed
     with open(os.path.join(NOTES, "phone", "state.json"), "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
+    # Every note's text, for search, [[links]] and "Linked from" on the phone (fetched only when it needs them).
+    index = [{"p": d["path"].replace(os.sep, "/"), "t": str(d["title"]), "b": d["body"]} for d in server.build.load_notes()]
+    with open(os.path.join(NOTES, "phone", "search.json"), "w", encoding="utf-8") as f:
+        json.dump(index, f, ensure_ascii=False, separators=(",", ":"))
     print("applied %d, failed %d" % (len(applied), len(failed)))
 
 
