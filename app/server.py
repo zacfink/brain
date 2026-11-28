@@ -348,6 +348,7 @@ def state():
                   and d["path"] not in ("me.md", "now.md", "nudges.md", "ideas.md", "inbox.md", "claude/habits.md")],
         "internships": internships(read("internships/tracker.md")),
         "tiles": custom_tiles(),
+        "canvases": canvases(),
         "decisions": build.decisions_due(NOTES, t),
         "agents": AGENTS.recent(),
         "routines": ROUTINES.load(),
@@ -834,6 +835,40 @@ def act_clip(body):
     return {"path": rel}
 
 
+# ---------------------------------------------------------------- canvas (JSON Canvas, the format Obsidian uses)
+def safe_canvas(rel):
+    """Only .canvas files inside ~/Notes, never inside dot-folders (same rule as notes)."""
+    if not isinstance(rel, str) or not rel.endswith(".canvas"):
+        return None
+    return safe_rel(rel[:-7] + ".md") and rel
+
+
+def canvases():
+    out = []
+    for dirpath, dirnames, filenames in os.walk(NOTES):
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in build.SKIP_DIRS)
+        out += [os.path.relpath(os.path.join(dirpath, f), NOTES).replace(os.sep, "/") for f in sorted(filenames) if f.endswith(".canvas")]
+    return out
+
+
+def canvas_get(query):
+    rel = safe_canvas(query.get("path", [""])[0])
+    if not rel:
+        raise PermissionError("path")
+    text = read(rel)
+    return {"path": rel, "canvas": json.loads(text) if text else {"nodes": [], "edges": []}}
+
+
+def canvas_put(body):
+    rel = safe_canvas(body.get("path"))
+    if not rel:
+        raise PermissionError("path")
+    c = body.get("canvas")
+    if not isinstance(c, dict) or not isinstance(c.get("nodes"), list) or not isinstance(c.get("edges"), list):
+        raise ValueError("not a canvas")
+    write(rel, json.dumps({"nodes": c["nodes"], "edges": c["edges"]}, ensure_ascii=False, indent="\t") + "\n")
+
+
 def history(query):
     """A note's past versions from the notes repo's git history: the list, or one version's text (rev=)."""
     rel = safe_rel(query.get("path", [""])[0])
@@ -946,6 +981,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(200, {**state(), "sync": {"on": SYNC.enabled(), "error": SYNC.error}})
             if url.path == "/api/file":
                 return self.send(200, file_get(urllib.parse.parse_qs(url.query)))
+            if url.path == "/api/canvas":
+                return self.send(200, canvas_get(urllib.parse.parse_qs(url.query)))
             if url.path == "/api/history":
                 return self.send(200, history(urllib.parse.parse_qs(url.query)))
             if url.path == "/api/search":
@@ -992,7 +1029,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authed():
             return self.send(403, {"error": "forbidden"})
-        routes = {"/api/nudge": act_nudge, "/api/habit": act_habit, "/api/capture": act_capture,
+        routes = {"/api/canvas": canvas_put, "/api/nudge": act_nudge, "/api/habit": act_habit, "/api/capture": act_capture,
                   "/api/idea": act_idea, "/api/project": act_project, "/api/habit-new": act_habit_new, "/api/theme": act_theme, "/api/layout": act_layout}
         path = urllib.parse.urlparse(self.path).path
         try:

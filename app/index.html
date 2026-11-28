@@ -335,6 +335,29 @@ a.it-row:hover { background: var(--tile-2); }
 .hist span { color: var(--muted); font-size: 13px; }
 .hist-bar { display: flex; gap: 10px; align-items: center; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
 .hist-bar span { flex: 1; color: var(--muted); font-size: 13px; }
+#cv { position: fixed; inset: 0; z-index: 19; /* under the note drawer (21), so a note card opens on top */ background: var(--bg); display: flex; flex-direction: column; }
+#cv[hidden] { display: none; }
+#cv header { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+#cv header h2 { margin: 0; font: 800 20px/1 var(--display); }
+.cv-hint { color: var(--muted); font-size: 12px; flex: 1; }
+#cvSaved { flex: 0 0 auto; }
+#cvStage { flex: 1; position: relative; overflow: hidden; cursor: grab; background-image: radial-gradient(color-mix(in srgb, var(--ink) 14%, transparent) 1px, transparent 1px); background-size: 24px 24px; touch-action: none; }
+#cvStage.panning { cursor: grabbing; }
+#cvWorld { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#cvEdges { position: absolute; left: 0; top: 0; overflow: visible; width: 1px; height: 1px; color: var(--muted); pointer-events: none; }
+#cvEdges path { fill: none; stroke: currentColor; stroke-width: 2; pointer-events: stroke; cursor: pointer; }
+#cvEdges path.sel { color: var(--accent); stroke: var(--accent); }
+#cvEdges text { fill: var(--muted); font-size: 13px; }
+.cvn { position: absolute; background: var(--tile); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; overflow: auto; font-size: 14px; box-sizing: border-box; cursor: default; }
+.cvn.sel { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.cvn.group { background: color-mix(in srgb, var(--tile-2) 60%, transparent); border-style: dashed; }
+.cvn .cvlabel { font-weight: 700; font-size: 12px; color: var(--muted); }
+.cvn.file h4 { margin: 0 0 4px; font-size: 14px; } .cvn.file p { margin: 0; color: var(--muted); font-size: 13px; }
+.cvn textarea { width: 100%; height: 100%; min-height: 0; border: 0; padding: 0; background: transparent; font: inherit; resize: none; border-radius: 0; }
+.cvn .grip { position: absolute; right: 2px; bottom: 2px; width: 12px; height: 12px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--line) 50%); border-radius: 0 0 10px 0; }
+.cvn .dot { position: absolute; right: -8px; top: calc(50% - 7px); width: 14px; height: 14px; border-radius: 50%; background: var(--accent); cursor: crosshair; opacity: 0; transition: opacity .15s; }
+.cvn:hover .dot, .cvn.sel .dot { opacity: 1; }
+.cvn .md p:first-child, .cvn .md h1:first-child, .cvn .md h2:first-child { margin-top: 0; }
 img.att { max-width: 100%; border-radius: 10px; border: 1px solid var(--line); margin: 6px 0; display: block; }
 .hint-p { font-size: 13px; color: var(--muted); margin: 4px 0 10px; }
 .backlinks { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; }
@@ -508,6 +531,12 @@ body.front .fp { display: block; }
     <a class="pill" id="clipLet" href="#">✂︎ Clip to Brain</a>
   </div>
 </aside>
+
+<section id="cv" hidden aria-label="Canvas">
+  <header><h2 id="cvTitle"></h2><span class="cv-hint">Double-click to add a card · drag ● to connect · Delete removes · ⌘-scroll to zoom</span>
+    <button class="pill sm" id="cvAddNote">+ Note</button><button class="pill sm" id="cvFit">Fit</button><span id="cvSaved" class="cv-hint"></span><button class="pill sm yes" id="cvDone">Done</button></header>
+  <div id="cvStage"><div id="cvWorld"><svg id="cvEdges"><defs><marker id="cvArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs></svg></div></div>
+</section>
 
 <main class="grid" id="grid">
   <section class="tile cover" id="cover"></section>
@@ -1743,6 +1772,7 @@ function openPalette(k = "note", q = "") {
   $("kindHint").textContent = kind === "routine" ? "Set up paused. Resume it in Routines." : "Claude files it next session";
   search(); setTimeout(() => $("pInput").focus(), 30);
 }
+const openAny = p => p === "#new-canvas" ? newCanvas() : p.endsWith(".canvas") ? openCanvas(p) : openDoc(p);
 function closePalette() { $("palette").classList.remove("on"); $("pScrim").classList.remove("on"); }
 function pages() {
   if (!S) return [];
@@ -1754,6 +1784,8 @@ function pages() {
     ...S.notes.map(n => ({ path: n.path, title: n.title, kind: "note" })),
     { path: "ideas.md", title: "Ideas", kind: "list" }, { path: "nudges.md", title: "Notes to self (all)", kind: "list" },
     { path: "claude/habits.md", title: "Claude's habits", kind: "list" }, { path: "now.md", title: "Cover story", kind: "list" },
+    ...(S.canvases || []).map(c => ({ path: c, title: c.split("/").pop().replace(/\.canvas$/, ""), kind: "canvas" })),
+    { path: "#new-canvas", title: "New canvas…", kind: "canvas" },
   ];
 }
 function search() {
@@ -1782,7 +1814,7 @@ $("pInput").addEventListener("input", () => { sel = -1; lastFull = ""; search();
 $("pResults").addEventListener("click", e => {
   const r = e.target.closest(".res"); if (!r) return;
   if (r.dataset.sug) return openPalette("routine", S.routines.suggestions[+r.dataset.sug].text);
-  closePalette(); openDoc(results[+r.dataset.k].path);
+  closePalette(); openAny(results[+r.dataset.k].path);
 });
 $("kinds").addEventListener("click", e => { const b = e.target.closest(".kind"); if (b) openPalette(b.dataset.kind, $("pInput").value); });
 $("pScrim").onclick = closePalette;
@@ -1792,7 +1824,7 @@ $("pInput").addEventListener("keydown", async e => {
   else if (e.key === "Tab") { e.preventDefault(); const ks = ["note", "idea", "todo", "person", "routine"]; openPalette(ks[(ks.indexOf(kind) + (e.shiftKey ? ks.length - 1 : 1)) % ks.length], $("pInput").value); }
   else if (e.key === "Enter") {
     e.preventDefault();
-    if (sel >= 0 && results[sel]) { closePalette(); return openDoc(results[sel].path); }
+    if (sel >= 0 && results[sel]) { closePalette(); return openAny(results[sel].path); }
     const text = $("pInput").value.trim(); if (!text) return;
     try { await api("/api/capture", { kind, text }); closePalette(); celebrate($("openPalette"), 14); toast(kind === "routine" ? "Setting it up, paused. The agents chip shows when it's done." : pick(CAPTURE)); load(); }
     catch (err) { toast(err.message); }
@@ -1829,6 +1861,138 @@ function celebrate(el, n = 22) {
       { transform: `translate(calc(-50% + ${Math.cos(a) * v * 1.15}px), calc(-50% + ${Math.sin(a) * v + 50}px)) rotate(${Math.random() * 720}deg) scale(.6)`, opacity: 0 },
     ], { duration: 900 + Math.random() * 400, easing: "cubic-bezier(.16,1,.3,1)" }).onfinish = () => b.remove();
   }
+}
+
+/* ---------- canvas (JSON Canvas files, same format as Obsidian) ---------- */
+const CV = { path: null, c: null, tx: 0, ty: 0, k: 1, sel: null, saveT: null };
+const cvId = () => Math.random().toString(16).slice(2, 18);
+async function openCanvas(path) {
+  try { CV.c = (await api("/api/canvas?path=" + encodeURIComponent(path))).canvas; } catch (e) { return toast(e.message); }
+  CV.path = path; CV.sel = null; $("cvTitle").textContent = path.split("/").pop().replace(/\.canvas$/, "");
+  $("cv").hidden = false; $("cvSaved").textContent = ""; cvDraw(); cvFit();
+}
+function cvClose() { clearTimeout(CV.saveT); if (CV.dirty) cvSave(); $("cv").hidden = true; CV.path = null; }
+function cvChanged() { CV.dirty = true; $("cvSaved").textContent = "Saving…"; clearTimeout(CV.saveT); CV.saveT = setTimeout(cvSave, 600); }
+async function cvSave() {
+  if (!CV.path) return; CV.dirty = false;
+  try { await api("/api/canvas", { path: CV.path, canvas: CV.c }); $("cvSaved").textContent = "Saved"; } catch (e) { $("cvSaved").textContent = "Not saved: " + e.message; }
+}
+const cvView = () => { $("cvWorld").style.transform = `translate(${CV.tx}px,${CV.ty}px) scale(${CV.k})`; };
+function cvFit() {
+  const ns = CV.c.nodes, r = $("cvStage").getBoundingClientRect();
+  if (!ns.length) { CV.tx = r.width / 2; CV.ty = r.height / 2; CV.k = 1; return cvView(); }
+  const x0 = Math.min(...ns.map(n => n.x)), y0 = Math.min(...ns.map(n => n.y)), x1 = Math.max(...ns.map(n => n.x + n.width)), y1 = Math.max(...ns.map(n => n.y + n.height));
+  CV.k = Math.min(1.2, Math.max(.2, Math.min((r.width - 80) / (x1 - x0 || 1), (r.height - 80) / (y1 - y0 || 1))));
+  CV.tx = r.width / 2 - (x0 + x1) / 2 * CV.k; CV.ty = r.height / 2 - (y0 + y1) / 2 * CV.k; cvView();
+}
+const toWorld = (cx, cy) => { const r = $("cvStage").getBoundingClientRect(); return [(cx - r.left - CV.tx) / CV.k, (cy - r.top - CV.ty) / CV.k]; };
+function cvNodeHtml(n) {
+  const title = p => (pages().find(x => x.path === p) || {}).title || p.split("/").pop().replace(/\.md$/, "");
+  const inner = n.type === "file" ? `<h4><a href="#" data-cvopen="${esc(n.file)}">${esc(title(n.file))}</a></h4><p>${esc(n.file)}</p>`
+    : n.type === "link" ? `<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.url)}</a>`
+    : n.type === "group" ? `<div class="cvlabel">${esc(n.label || "Group")}</div>` : `<div class="md">${md(n.text || "")}</div>`;
+  return `<div class="cvn ${n.type}${CV.sel === n.id ? " sel" : ""}" data-id="${n.id}" style="left:${n.x}px;top:${n.y}px;width:${n.width}px;height:${n.height}px">${inner}<i class="grip"></i><i class="dot" title="Drag to another card to connect"></i></div>`;
+}
+function cvSides(a, b) {  // connect the facing sides of two cards
+  const ac = [a.x + a.width / 2, a.y + a.height / 2], bc = [b.x + b.width / 2, b.y + b.height / 2], dx = bc[0] - ac[0], dy = bc[1] - ac[1];
+  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? ["right", "left"] : ["left", "right"]) : (dy > 0 ? ["bottom", "top"] : ["top", "bottom"]);
+}
+const cvPt = (n, side) => ({ left: [n.x, n.y + n.height / 2], right: [n.x + n.width, n.y + n.height / 2], top: [n.x + n.width / 2, n.y], bottom: [n.x + n.width / 2, n.y + n.height] })[side];
+function cvEdgesSvg() {
+  const by = Object.fromEntries(CV.c.nodes.map(n => [n.id, n]));
+  return CV.c.edges.map(e => {
+    const a = by[e.fromNode], b = by[e.toNode]; if (!a || !b) return "";
+    const [fs, ts] = e.fromSide && e.toSide ? [e.fromSide, e.toSide] : cvSides(a, b), p = cvPt(a, fs), q = cvPt(b, ts);
+    const pull = s => ({ left: [-60, 0], right: [60, 0], top: [0, -60], bottom: [0, 60] })[s];
+    const c1 = [p[0] + pull(fs)[0], p[1] + pull(fs)[1]], c2 = [q[0] + pull(ts)[0], q[1] + pull(ts)[1]];
+    return `<path data-edge="${e.id}" class="${CV.sel === e.id ? "sel" : ""}" d="M${p} C${c1} ${c2} ${q}" marker-end="${e.toEnd === "none" ? "" : "url(#cvArrow)"}"/>`
+      + (e.label ? `<text x="${(p[0] + q[0]) / 2}" y="${(p[1] + q[1]) / 2 - 6}" text-anchor="middle">${esc(e.label)}</text>` : "");
+  }).join("");
+}
+function cvDraw() {
+  const w = $("cvWorld"), defs = $("cvEdges").querySelector("defs").outerHTML;
+  [...w.querySelectorAll(".cvn")].forEach(x => x.remove());
+  const groups = CV.c.nodes.filter(n => n.type === "group"), rest = CV.c.nodes.filter(n => n.type !== "group");
+  w.insertAdjacentHTML("beforeend", [...groups, ...rest].map(cvNodeHtml).join(""));
+  $("cvEdges").innerHTML = defs + cvEdgesSvg();
+}
+const cvEdgesOnly = () => { $("cvEdges").innerHTML = $("cvEdges").querySelector("defs").outerHTML + cvEdgesSvg(); };
+function cvSelect(id) { CV.sel = id; document.querySelectorAll(".cvn").forEach(x => x.classList.toggle("sel", x.dataset.id === id)); cvEdgesOnly(); }
+function cvEditText(n) {
+  const el = document.querySelector(`.cvn[data-id="${n.id}"]`); if (!el || n.type !== "text") return;
+  el.innerHTML = `<textarea aria-label="Card text"></textarea>`; const ta = el.querySelector("textarea"); ta.value = n.text || ""; ta.focus();
+  ta.addEventListener("blur", () => { n.text = ta.value; cvChanged(); cvDraw(); }, { once: true });
+  ta.addEventListener("keydown", e => { if (e.key === "Escape") ta.blur(); e.stopPropagation(); });
+}
+$("cvStage").addEventListener("pointerdown", e => {
+  if (e.target.closest("textarea, a")) return;
+  const nodeEl = e.target.closest(".cvn"), edge = e.target.closest("[data-edge]"), x0 = e.clientX, y0 = e.clientY;
+  if (edge) return cvSelect(edge.dataset.edge);
+  if (!nodeEl) {  // pan
+    cvSelect(null); $("cvStage").classList.add("panning"); const t0 = [CV.tx, CV.ty];
+    const mv = ev => { CV.tx = t0[0] + ev.clientX - x0; CV.ty = t0[1] + ev.clientY - y0; cvView(); };
+    const up = () => { $("cvStage").classList.remove("panning"); removeEventListener("pointermove", mv); };
+    addEventListener("pointermove", mv); addEventListener("pointerup", up, { once: true }); return;
+  }
+  const n = CV.c.nodes.find(z => z.id === nodeEl.dataset.id); cvSelect(n.id);
+  if (e.target.classList.contains("dot")) {  // connect: drag to another card
+    const tmp = document.createElementNS("http://www.w3.org/2000/svg", "path"); $("cvEdges").appendChild(tmp);
+    const mv = ev => { const [wx, wy] = toWorld(ev.clientX, ev.clientY); tmp.setAttribute("d", `M${n.x + n.width},${n.y + n.height / 2} L${wx},${wy}`); };
+    const up = ev => {
+      removeEventListener("pointermove", mv); tmp.remove();
+      const hit = document.elementsFromPoint(ev.clientX, ev.clientY).find(x => x.classList?.contains("cvn") && x.dataset.id !== n.id);
+      if (hit) { CV.c.edges.push({ id: cvId(), fromNode: n.id, toNode: hit.dataset.id }); cvChanged(); cvEdgesOnly(); }
+    };
+    addEventListener("pointermove", mv); addEventListener("pointerup", up, { once: true }); return;
+  }
+  const resize = e.target.classList.contains("grip"), start = { x: n.x, y: n.y, w: n.width, h: n.height };
+  // dragging a group carries the cards inside it
+  const inside = n.type === "group" && !resize ? CV.c.nodes.filter(z => z !== n && z.x >= n.x && z.y >= n.y && z.x + z.width <= n.x + n.width && z.y + z.height <= n.y + n.height).map(z => [z, z.x, z.y]) : [];
+  let moved = false;
+  const mv = ev => {
+    const dx = (ev.clientX - x0) / CV.k, dy = (ev.clientY - y0) / CV.k; if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+    if (resize) { n.width = Math.max(80, Math.round(start.w + dx)); n.height = Math.max(40, Math.round(start.h + dy)); }
+    else { n.x = Math.round(start.x + dx); n.y = Math.round(start.y + dy); inside.forEach(([z, zx, zy]) => { z.x = Math.round(zx + dx); z.y = Math.round(zy + dy); }); }
+    for (const z of [n, ...inside.map(i => i[0])]) Object.assign(document.querySelector(`.cvn[data-id="${z.id}"]`).style, { left: z.x + "px", top: z.y + "px", width: z.width + "px", height: z.height + "px" });
+    cvEdgesOnly();
+  };
+  addEventListener("pointermove", mv); addEventListener("pointerup", () => { removeEventListener("pointermove", mv); if (moved) cvChanged(); }, { once: true });
+});
+$("cvStage").addEventListener("dblclick", e => {
+  const nodeEl = e.target.closest(".cvn");
+  if (nodeEl) { const n = CV.c.nodes.find(z => z.id === nodeEl.dataset.id); return n.type === "file" ? openDoc(n.file) : cvEditText(n); }
+  const [wx, wy] = toWorld(e.clientX, e.clientY), n = { id: cvId(), type: "text", text: "", x: Math.round(wx - 130), y: Math.round(wy - 40), width: 260, height: 120 };
+  CV.c.nodes.push(n); cvChanged(); cvDraw(); cvSelect(n.id); cvEditText(n);
+});
+$("cvStage").addEventListener("wheel", e => {
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) { const r = $("cvStage").getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, k = Math.min(3, Math.max(.15, CV.k * Math.exp(-e.deltaY * .01)));
+    CV.tx = mx - (mx - CV.tx) * k / CV.k; CV.ty = my - (my - CV.ty) * k / CV.k; CV.k = k; }
+  else { CV.tx -= e.deltaX; CV.ty -= e.deltaY; }
+  cvView();
+}, { passive: false });
+$("cvStage").addEventListener("click", e => { const a = e.target.closest("[data-cvopen]"); if (a) { e.preventDefault(); openDoc(a.dataset.cvopen); } });
+addEventListener("keydown", e => {
+  if ($("cv").hidden || /INPUT|TEXTAREA/.test(document.activeElement.tagName) || doc) return;
+  if ((e.key === "Delete" || e.key === "Backspace") && CV.sel) {
+    e.preventDefault(); const id = CV.sel;
+    CV.c.nodes = CV.c.nodes.filter(n => n.id !== id); CV.c.edges = CV.c.edges.filter(x => x.id !== id && x.fromNode !== id && x.toNode !== id);
+    CV.sel = null; cvChanged(); cvDraw();
+  } else if (e.key === "Escape") { e.stopPropagation(); cvClose(); }
+}, true);
+$("cvDone").onclick = cvClose; $("cvFit").onclick = cvFit;
+$("cvAddNote").onclick = () => {  // a card for an existing note: pick it by name
+  const q = prompt("Which note? (part of its name)"); if (!q) return;
+  const hit = pages().find(p => p.path.endsWith(".md") && (p.title + " " + p.path).toLowerCase().includes(q.toLowerCase()));
+  if (!hit) return toast(`No note matches "${q}".`);
+  const r = $("cvStage").getBoundingClientRect(), [wx, wy] = toWorld(r.left + r.width / 2, r.top + r.height / 2);
+  const n = { id: cvId(), type: "file", file: hit.path, x: Math.round(wx - 140), y: Math.round(wy - 50), width: 280, height: 100 };
+  CV.c.nodes.push(n); cvChanged(); cvDraw(); cvSelect(n.id);
+};
+async function newCanvas() {
+  const name = prompt("Name the canvas"); if (!name) return;
+  const path = "canvas/" + name.trim().replace(/[\\/:*?"<>|]+/g, "-") + ".canvas";
+  try { await api("/api/canvas", { path, canvas: { nodes: [], edges: [] } }); await load(); openCanvas(path); } catch (e) { toast(e.message); }
 }
 
 /* ---------- web clipper ---------- */

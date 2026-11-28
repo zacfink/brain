@@ -21,6 +21,7 @@ files, so any other agent that can read a folder can use them too; the stats and
 - **⌘K capture:** type a thought, idea, to-do or person. Claude files it into the right note next session.
 - **Ideas board:** mark ideas done or dismiss them.
 - **Images, PDFs and a web clipper:** paste or drop an image or PDF into a note and it's saved in `attachments/` and shown inline (on the phone too); `![[image.png]]` works like Obsidian. The "Clip to Brain" bookmark in Settings saves any web page you're on as a note in `clips/`.
+- **History, diagrams and Canvas:** every note's History button lists its past versions (from git) and restores one. ```mermaid blocks draw as diagrams and `$x^2$` / `$$…$$` as math (on the phone too). Canvas boards (⌘K → New canvas…) are Obsidian-compatible `.canvas` files: text cards, note cards, links between them.
 - **Search and links:** ⌘K finds words inside every note, `[[note name]]` links between notes, and each note lists what links to it and what mentions it.
 - **Edit in place:** every note, person and project page opens in a side panel with a live markdown preview. ⌘S saves the file.
 - **Reopen anything:** copy the command to resume a past Claude Code chat, open a project in VS Code, or open its live site.
