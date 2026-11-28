@@ -125,7 +125,7 @@ each step is for in one line, and ask me before anything that touches my account
    add docs/notes-workflow.yml as .github/workflows/brain.yml plus phone/queue/.gitkeep, commit and push, and wait
    for the Action's first run to write phone/state.json.
 6. Walk me through making the phone key (README → On your phone, step 3); I paste it to you. Then give me my
-   one-tap install link: https://zacfink.github.io/brain/mobile/#c= followed by base64 of
+   one-tap install link: https://brain.zacfinkelstein.ca/mobile/#c= followed by base64 of
    {"repo":"<me>/notes","token":"<key>"}. Tell me to open it in Safari, tap Share → Add to Home Screen, and treat
    the link like a password. Don't save the key anywhere.
 7. Finish with a short list: what's set up, what I should try first, and anything that didn't work.
@@ -317,7 +317,7 @@ git can't combine, it stops and says "Sync paused" instead of guessing.
      then choose *Read and write*.)
    - The summary should read "Read access to metadata" and "Read and Write access to code". Generate it and copy
      the `github_pat_…` key.
-4. **Install the app:** on your phone, open **https://zacfink.github.io/brain/mobile/** in Safari (or Chrome on
+4. **Install the app:** on your phone, open **https://brain.zacfinkelstein.ca/mobile/** in Safari (or Chrome on
    Android) → Share → **Add to Home Screen**. Open it, tap **Connect**, enter `your-name/notes` and paste the key.
 
 The key stays on your phone only. The app's code is public and holds no notes. You can revoke the key on GitHub

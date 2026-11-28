@@ -7,7 +7,7 @@
 // iOS Keychain), then add a Scriptable widget to the home screen and pick "Brain".
 // Small shows the top item, medium/large show more.
 
-const APP_URL = "https://zacfink.github.io/brain/mobile/";
+const APP_URL = "https://brain.zacfinkelstein.ca/mobile/";
 const K_REPO = "brain.repo", K_TOKEN = "brain.token";
 
 async function ask(title, placeholder, secure) {
