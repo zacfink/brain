@@ -6,8 +6,8 @@ folders: [applications]
 # Job seeker
 
 ## Capture
-- application · Application · Which company and role? Paste the link.
-- contact · Contact · Who, where do they work, and what's next?
+- application · Application · Which company and role? Paste the link. · match apply|applied|application|internship|intern|co-?op|job posting|greenhouse|lever|workday|ashby
+- contact · Contact · Who, where do they work, and what's next? · match recruiter|coffee chat|referral|hiring manager|met with
 
 ## Tiles
 - applications · Applications · case · from: applications · view: board · group: status · columns: [status, company, applied, next] · sort: -applied

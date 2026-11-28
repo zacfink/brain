@@ -6,8 +6,8 @@ folders: [sources, notes]
 # Researcher
 
 ## Capture
-- source · Source · What is it? A link, book or paper.
-- quote · Quote · The quote, and where it's from.
+- source · Source · What is it? A link, book or paper. · match paper|book|article|arxiv|https?://
+- quote · Quote · The quote, and where it's from. · match quote|said|wrote
 
 ## Tiles
 - reading-list · Reading list · doc · from: sources · view: table · columns: [author, year, type, read] · sort: -year · where: read!=yes

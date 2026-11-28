@@ -1776,7 +1776,11 @@ function resolve(base, href) {
 /* ---------- palette ---------- */
 let kind = "note", sel = -1, results = [], pick0 = -1;
 const KINDS = [["note", "Note", "What's on your mind?"], ["idea", "Idea", "What if…"], ["todo", "To-do", "Something to do"], ["person", "Person", "Who, and what about them?"], ["routine", "Routine", "e.g. Every Sunday at 6pm, plan my week"]];
-const kinds = () => KINDS.concat((S?.packs?.kinds || []).map(k => [k.key, k.label, k.prompt]));  // + the style packs that are on
+const kinds = () => KINDS;
+// Style packs add types you never pick: a Note that reads like one ("Quiz 6 due Fri") is filed as that type.
+const guessKind = t => (S?.packs?.kinds || []).find(k => k.match && new RegExp(`\\b(?:${k.match})\\b`, "i").test(t));
+const hintFor = () => { const g = kind === "note" && guessKind($("pInput").value);
+  $("kindHint").textContent = g ? `Files as ${g.label}` : kind === "routine" ? "Set up paused. Resume it in Routines." : "Claude files it next session"; return g; };
 function openPalette(k = "note", q = "") {
   kind = kinds().some(x => x[0] === k) ? k : "note"; sel = q ? 0 : -1;
   $("kinds").querySelectorAll(".kind").forEach(b => b.remove());
@@ -1784,8 +1788,7 @@ function openPalette(k = "note", q = "") {
   document.querySelectorAll(".kind").forEach(b => b.classList.toggle("on", b.dataset.kind === kind));
   $("pInput").value = q; $("palette").classList.add("on"); $("pScrim").classList.add("on");
   $("pInput").placeholder = kinds().find(x => x[0] === kind)[2] || "What's on your mind?";
-  $("kindHint").textContent = kind === "routine" ? "Set up paused. Resume it in Routines." : "Claude files it next session";
-  search(); setTimeout(() => $("pInput").focus(), 30);
+  hintFor(); search(); setTimeout(() => $("pInput").focus(), 30);
 }
 const openAny = p => p === "#new-canvas" ? newCanvas() : p.endsWith(".canvas") ? openCanvas(p) : openDoc(p);
 function closePalette() { $("palette").classList.remove("on"); $("pScrim").classList.remove("on"); }
@@ -1829,7 +1832,7 @@ function fullText(q) {
     } catch {}
   }, 180);
 }
-$("pInput").addEventListener("input", () => { sel = -1; lastFull = ""; search(); });
+$("pInput").addEventListener("input", () => { sel = -1; lastFull = ""; hintFor(); search(); });
 $("pResults").addEventListener("click", e => {
   const r = e.target.closest(".res"); if (!r) return;
   if (r.dataset.sug) return openPalette("routine", S.routines.suggestions[+r.dataset.sug].text);
@@ -1845,7 +1848,8 @@ $("pInput").addEventListener("keydown", async e => {
     e.preventDefault();
     if (!e.shiftKey && pick0 >= 0 && results[pick0]) { closePalette(); return openAny(results[pick0].path); }
     const text = $("pInput").value.trim(); if (!text) return;
-    try { await api("/api/capture", { kind, text }); closePalette(); celebrate($("openPalette"), 14); toast(kind === "routine" ? "Setting it up, paused. The agents chip shows when it's done." : pick(CAPTURE)); load(); }
+    const g = hintFor();
+    try { await api("/api/capture", { kind: g ? g.key : kind, text }); closePalette(); celebrate($("openPalette"), 14); toast(kind === "routine" ? "Setting it up, paused. The agents chip shows when it's done." : pick(CAPTURE)); load(); }
     catch (err) { toast(err.message); }
   }
 });

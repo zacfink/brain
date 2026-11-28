@@ -6,8 +6,8 @@ folders: [people, decisions]
 # Manager / founder
 
 ## Capture
-- one-on-one · 1:1 · Who, and what came up?
-- decision · Decision · What did you decide, and why?
+- one-on-one · 1:1 · Who, and what came up? · match 1:1|one on one|1on1|catch up with
+- decision · Decision · What did you decide, and why? · match decided|decision|going with
 
 ## Tiles
 - follow-ups · Follow-ups · ppl · from: people · view: table · columns: [follow_up, last_contact, relation] · sort: follow_up

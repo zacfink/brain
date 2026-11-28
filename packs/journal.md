@@ -6,7 +6,7 @@ folders: [daily]
 # Journal-first
 
 ## Capture
-- journal · Journal · How's today going? · to daily/{date}.md
+- journal · Journal · How's today going? · to daily/{date}.md · match today|tonight|this morning|feeling|felt
 
 ## Tiles
 - days · Days · cal · from: daily · view: table · columns: [mood] · sort: -title

@@ -6,8 +6,8 @@ folders: [projects, specs, bugs]
 # Builder
 
 ## Capture
-- spec · Spec · What should it do, and for whom?
-- bug · Bug · What broke, and where?
+- spec · Spec · What should it do, and for whom? · match spec|feature|should let|should be able to
+- bug · Bug · What broke, and where? · match bug|broke|broken|crash|crashes|error|doesn't work|not working
 
 ## Tiles
 - projects-table · Projects · fold · from: projects · view: table · columns: [status, updated, summary] · sort: -updated

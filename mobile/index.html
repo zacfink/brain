@@ -128,6 +128,8 @@ img.att { max-width: 100%; border-radius: 10px; display: block; margin: 6px 0; }
 label { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
 input { width: 100%; background: var(--tile); border: 1px solid var(--line); border-radius: 12px; padding: 12px; font-size: 16px; outline: none; }
 .help { color: var(--muted); font-size: 13.5px; }
+#capture .guess { align-self: flex-start; margin-top: 8px; background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; color: var(--muted); font: inherit; font-size: 13px; }
+#capture .guess b { color: var(--acc); font-weight: 600; }
 .help code { font: 12px var(--mono); background: var(--tile-2); padding: 1px 5px; border-radius: 5px; }
 .toast { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 86px); background: var(--ink); color: var(--bg); padding: 12px 14px; border-radius: 12px;
   font-weight: 600; font-size: 14px; opacity: 0; transform: translateY(10px); transition: .3s var(--ease); pointer-events: none; z-index: 30; }
@@ -413,6 +415,7 @@ body.front #board { margin-top: 22px; }
   <div class="body">
     <div class="types" id="types"></div>
     <textarea id="capText" placeholder="What's on your mind?"></textarea>
+    <button type="button" class="guess" id="capGuess" hidden aria-label="Keep it a note"></button>
     <button class="go" id="capGo">Save</button>
     <p class="help">It lands in your notes within about a minute, and an agent picks it up the next time your Mac is on.</p>
     <p class="spark" id="capSpark" aria-live="polite"></p>
@@ -444,9 +447,6 @@ body.front #board { margin-top: 22px; }
     <div class="secpick" id="ordPick"></div>
     <label>Tiles on the board</label>
     <div class="secpick" id="tilePick"></div>
-    <label>Style packs</label>
-    <div class="secpick" id="packPick"></div>
-    <p class="help">Ways to organise your notes: capture types, starter tiles and how Claude files things. Your Mac sets them up; turning one off keeps what it made.</p>
     <label>Show on home</label>
     <div class="secpick" id="secPick"></div>
     <p class="help">Brain on your phone reads your private notes repo on GitHub. Nothing is stored anywhere except this phone.</p>
@@ -540,7 +540,6 @@ async function loadState() {
 /* ---------- actions: optimistic here, real once the Action applies them ---------- */
 function optimistic(a, S) {
   const b = a.body;
-  if (a.action === "pack" && S.packs) S.packs.on = b.on ? [...new Set([...S.packs.on, b.name])] : S.packs.on.filter(x => x !== b.name);
   if (a.action === "nudge") { const n = S.nudges.find(x => x.id === b.id); if (n) n.status = b.action === "snooze" ? "snoozed" : b.action; }
   if (a.action === "idea") S.ideas = S.ideas.filter(l => l !== b.text);
   if (a.action === "habit") { const h = S.habits.find(x => x.id === b.id); if (h) h.status = b.status; }
@@ -809,11 +808,7 @@ function drawLayPick() {
   const off = new Set(S?.hidden || []), g = S?.graph;
   $("tilePick").innerHTML = S && BT ? BT.items(S, { today: today(), all: true, graphSummary: g && { ...g, legend: g.legend || g.clusters } })
     .map(i => `<button type="button" class="pill${off.has(i.key) ? "" : " on"}" aria-pressed="${!off.has(i.key)}" data-tile-pick="${esc(i.key)}">${esc(i.title)}</button>`).join("") : "";
-  const pon = new Set(S?.packs?.on || []);
-  $("packPick").innerHTML = (S?.packs?.all || []).map(p => `<button type="button" class="pill${pon.has(p.name) ? " on" : ""}" aria-pressed="${pon.has(p.name)}" data-pack-pick="${esc(p.name)}">${esc(p.title)}</button>`).join("");
 }
-document.addEventListener("click", e => { const b = e.target.closest("[data-pack-pick]"); if (!b || !S) return; const n = b.dataset.packPick, on = !(S.packs.on || []).includes(n);
-  tap(); act("pack", { name: n, on }, on ? "Turning it on" : "Turning it off"); drawLayPick(); });
 document.addEventListener("click", e => { const b = e.target.closest("[data-tile-pick]"); if (!b || !S) return; const k = b.dataset.tilePick, h = S.hidden || [];
   tap(); act("layout", { hidden: h.includes(k) ? h.filter(x => x !== k) : [...h, k] }); lastHero = ""; drawLayPick(); });
 document.addEventListener("click", e => { if (e.target.closest("[data-ord]") && S?.layout?.length) { tap(); act("layout", { order: [] }); drawLayPick(); } });
@@ -1180,11 +1175,12 @@ const CAP = {
 };
 let capType = "note", sparkI = 0, sparkT = null;
 const spring = () => getComputedStyle(document.documentElement).getPropertyValue("--spring").trim() || "ease-out";  // Brain's shared spring curve
-const types = () => TYPES.concat((S?.packs?.kinds || []).map(k => [k.key, k.label]));  // + the style packs that are on
+// Style packs add types you never pick: a Note that reads like one ("Quiz 6 due Fri") is filed as that type. Tap the tag to keep it a Note.
+let noGuess = false;
+const guessKind = t => capType === "note" && !noGuess && (S?.packs?.kinds || []).find(k => k.match && new RegExp(`\\b(?:${k.match})\\b`, "i").test(t));
+function drawGuess() { const g = guessKind($("capText").value); $("capGuess").hidden = !g; if (g) $("capGuess").innerHTML = `Files as <b>${esc(g.label)}</b> <span aria-hidden="true">×</span>`; return g; }
 function drawTypes() {
-  for (const k of S?.packs?.kinds || []) CAP[k.key] ||= [k.prompt || "What's on your mind?", CAP.note[1], [k.label.toLowerCase() + " for later"]];
-  if (!types().some(t => t[0] === capType)) capType = "note";
-  $("types").innerHTML = types().map(([k, l]) => `<button type="button" data-type="${k}">${esc(l)}</button>`).join("");
+  $("types").innerHTML = TYPES.map(([k, l]) => `<button type="button" data-type="${k}">${l}</button>`).join("");
   setType(capType, false); drawRecent();
 }
 function setType(k, anim) {
@@ -1224,9 +1220,10 @@ function fly(text) {  // the saved text shrinks down into the + button
   return f.animate([{ transform: "none" }, { transform: `translate(${dx * .4}px, ${dy * .3}px) scale(.85) rotate(-4deg)`, offset: .45 },
     { transform: `translate(${dx}px, ${dy}px) scale(.12)`, opacity: .3 }], { duration: 650, easing: "cubic-bezier(.55,0,.75,.2)" }).finished.then(() => f.remove());
 }
-$("types").onclick = e => { const b = e.target.closest("[data-type]"); if (b && b.dataset.type !== capType) { setType(b.dataset.type, true); drawRecent(); } };
+$("types").onclick = e => { const b = e.target.closest("[data-type]"); if (b && b.dataset.type !== capType) { setType(b.dataset.type, true); drawRecent(); drawGuess(); } };
 $("capRecent").onclick = e => { const b = e.target.closest("[data-sug]"); if (!b) return; $("capText").value = S.routines.suggestions[+b.dataset.sug].text; $("capGo").classList.add("ready"); };
-$("capText").oninput = () => $("capGo").classList.toggle("ready", !!$("capText").value.trim());
+$("capText").oninput = () => { $("capGo").classList.toggle("ready", !!$("capText").value.trim()); drawGuess(); };
+$("capGuess").onclick = () => { noGuess = true; drawGuess(); };
 $("openCapture").onclick = () => {
   drawTypes(); open("capture"); setTimeout(() => $("capText").focus(), 350);
   clearInterval(sparkT); sparkT = setInterval(() => $("capture").classList.contains("on") ? spark() : clearInterval(sparkT), 3800);
@@ -1234,7 +1231,8 @@ $("openCapture").onclick = () => {
 $("capGo").onclick = () => {
   const text = $("capText").value.trim(); if (!text) return;
   if (capType === "habit") act("habit-new", { title: text, why: "" }, "Habit proposed");
-  else act("capture", { kind: capType, text }, "Captured");
+  else { const g = drawGuess(); act("capture", { kind: g ? g.key : capType, text }, g ? `Captured as ${g.label}` : "Captured"); }
+  noGuess = false; $("capGuess").hidden = true;
   $("capText").value = ""; $("capGo").classList.remove("ready"); close("capture");
   if (calm()) return;
   fly(text).then(() => {

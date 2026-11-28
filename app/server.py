@@ -279,6 +279,8 @@ def custom_tiles():
         meta, body = build.parse_frontmatter(read(rel))
         rows = [[p.strip() for p in (l[2:].split(" · ", 1) + [""])[:2]] for l in body.splitlines() if l.startswith("- ")]
         view = folder_view(meta) if meta.get("from") else None
+        if view is not None and not view["items"]:  # an empty folder view (a style pack's, say) waits until it has something
+            continue
         if view:
             rows = [[i["title"], i["fields"].get(view["columns"][0], "") if view["columns"] else ""] for i in view["items"]]
         out.append({"view": view, "slug": os.path.basename(path)[:-3], "path": rel, "title": meta.get("title") or os.path.basename(path)[:-3],

@@ -37,7 +37,10 @@ class PacksTest(unittest.TestCase):
             for t in pack["tiles"]:
                 self.assertIn("from", t["fields"], name)
                 self.assertIn(t["fields"]["from"], pack["folders"] + ["people"], name)  # a tile reads a folder the pack uses
-        self.assertEqual([k["key"] for k in p["student"]["kinds"]], ["assignment", "exam"])
+        self.assertEqual([k["key"] for k in p["student"]["kinds"]], ["exam", "assignment"])
+        for pack in p.values():
+            for k in pack["kinds"]:
+                self.assertTrue(k["match"], k["key"])  # every pack type can be guessed from the text
 
     def test_turning_packs_on_and_off(self):
         written = packs.turn_on(self.dir, "student")
@@ -48,7 +51,7 @@ class PacksTest(unittest.TestCase):
         packs.turn_on(self.dir, "job-seeker")
         self.assertEqual(packs.active(self.dir), ["student", "job-seeker"])
         self.assertEqual(build.parse_frontmatter(open(os.path.join(self.dir, "me.md")).read())[0]["name"], "Ada")  # me.md kept
-        self.assertEqual([k["key"] for k in packs.kinds(self.dir)], ["assignment", "exam", "application", "contact"])
+        self.assertEqual([k["key"] for k in packs.kinds(self.dir)], ["exam", "assignment", "application", "contact"])
         self.assertIn("Job seeker pack", packs.rules(self.dir))
         with open(os.path.join(self.dir, "tiles", "deadlines.md"), "w") as f:
             f.write("---\ntitle: Mine\n---\n")
@@ -75,6 +78,7 @@ class PacksTest(unittest.TestCase):
 
     def test_state_and_not_equal_filter(self):
         server.act_pack({"name": "student", "on": True})
+        self.assertNotIn("deadlines", [t["slug"] for t in server.state()["tiles"]])  # empty: hidden until it has something
         for name, status in (("lab1", "done"), ("lab2", "open"), ("lab3", "")):
             with open(os.path.join(self.dir, "deadlines", name + ".md"), "w") as f:
                 f.write("---\ncourse: CISC 360\ndue: 2026-12-0%s\nstatus: %s\n---\n# %s\n" % (name[-1], status, name))

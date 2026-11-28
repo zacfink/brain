@@ -6,8 +6,8 @@ folders: [content]
 # Creator
 
 ## Capture
-- draft · Draft · Start writing. Claude files it.
-- post-idea · Post idea · What's the post, and where would it go?
+- draft · Draft · Start writing. Claude files it. · match draft
+- post-idea · Post idea · What's the post, and where would it go? · match post about|reel|tiktok|youtube|instagram|thread|video idea
 
 ## Tiles
 - pipeline · Pipeline · spark · from: content · view: board · group: status · columns: [status, platform, publish] · sort: publish

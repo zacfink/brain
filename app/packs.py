@@ -38,8 +38,10 @@ def load():
         if not f.endswith(".md"):
             continue
         meta, body = build.parse_frontmatter(open(os.path.join(DIR, f), encoding="utf-8").read())
+        # "- key · Label · prompt · to daily/{date}.md · match due|lab": `to` and `match` are optional, any order
         kinds = [{"key": p[0], "label": p[1], "prompt": p[2] if len(p) > 2 else "",
-                  "to": p[3][3:] if len(p) > 3 and p[3].startswith("to ") else ""}
+                  "to": next((x[3:] for x in p[3:] if x.startswith("to ")), ""),
+                  "match": next((x[6:] for x in p[3:] if x.startswith("match ")), "")}
                  for p in _items(_section(body, "Capture"))]
         tiles = []
         for p in _items(_section(body, "Tiles")):
