@@ -1054,7 +1054,7 @@ function md(src) {
 function renderDoc(text) {
   let meta = {}, body = text;
   if (text.startsWith("---\n")) { const end = text.indexOf("\n---", 4); if (end > 0) {
-    text.slice(4, end).split("\n").forEach(line => { const k = line.indexOf(":"); if (k > 0) meta[line.slice(0, k).trim()] = line.slice(k + 1).trim(); });
+    text.slice(4, end).split("\n").forEach(line => { const k = line.indexOf(":"); if (k > 0 && !line.trim().startsWith("#")) meta[line.slice(0, k).trim()] = line.slice(k + 1).replace(/\s{2,}#.*$/, "").trim(); });
     body = text.slice(end + 4); } }
   const chips = Object.entries(meta).filter(([k, v]) => v && v !== "[]" && !["name", "title", "summary"].includes(k))
     .map(([k, v]) => `<span><b>${esc(k)}</b> ${esc(v.replace(/^\[|\]$/g, ""))}</span>`).join("");
