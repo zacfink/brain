@@ -625,13 +625,78 @@ def act_capture(body):
     AGENTS.submit(kind, text)
 
 
+WIKI = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
+MDLINK = re.compile(r"\]\(([^)\s]+\.md)(?:#[^)]*)?\)")
+
+
+def stem(rel):
+    return os.path.basename(rel)[:-3].lower()
+
+
+def wiki_target(name, docs):
+    """[[Name]] → the note whose file name or title is Name (case-insensitive), like Obsidian; None if none."""
+    n = name.strip().lower()
+    for d in docs:
+        if stem(d["path"]) == n or os.path.splitext(d["path"])[0].lower() == n:
+            return d["path"]
+    return next((d["path"] for d in docs if str(d["title"]).lower() == n), None)
+
+
+def links_of(doc, docs):
+    """Paths this note links to, through [[wikilinks]] or relative markdown links."""
+    out = {wiki_target(m, docs) for m in WIKI.findall(doc["body"])}
+    base = os.path.dirname(doc["path"])
+    out |= {os.path.normpath(os.path.join(base, h)) for h in MDLINK.findall(doc["body"]) if not h.startswith("http")}
+    out.discard(None)
+    return out
+
+
+def link_info(rel, text):
+    """What the drawer needs to make links work: where each [[name]] in this note goes, and which notes link here."""
+    docs = build.load_notes()
+    _, body = build.parse_frontmatter(text)
+    wiki = {m: wiki_target(m, docs) for m in set(WIKI.findall(body))}
+    back = [{"path": d["path"], "title": d["title"]} for d in docs if d["path"] != rel and rel in links_of(d, docs)]
+    # Unlinked mentions: notes that name this one (its title, or its file name with dashes as spaces) without linking it.
+    me = next((d for d in docs if d["path"] == rel), None)
+    names = {n for n in ([str(me["title"]).lower()] if me else []) + [stem(rel).replace("-", " ")] if len(n) >= 4}
+    linked = {b["path"] for b in back}
+    mentions = [{"path": d["path"], "title": d["title"], "mention": True} for d in docs
+                if d["path"] not in linked and d["path"] != rel and any(n in d["body"].lower() for n in names)]
+    by_path = lambda b: b["path"]
+    return wiki, sorted(back, key=by_path, reverse=True) + sorted(mentions, key=by_path, reverse=True)[:30]
+
+
+def search_notes(q, limit=20):
+    """Full-text search: every word must appear in the note. Title hits rank first, then how often the words appear.
+    Each hit carries a one-line snippet around the first match."""
+    words = [w for w in q.lower().split() if w]
+    if not words:
+        return []
+    hits = []
+    for d in build.load_notes():
+        title, low = str(d["title"]).lower(), d["body"].lower()
+        if not all(w in low or w in title or w in d["path"].lower() for w in words):
+            continue
+        score = sum(10 * (w in title) + min(low.count(w), 20) for w in words)
+        i = min([low.find(w) for w in words if w in low] or [0])
+        line_start = d["body"].rfind("\n", 0, i) + 1
+        snip = d["body"][max(line_start, i - 60): i + 120].split("\n")[0].strip()
+        hits.append((score, {"path": d["path"], "title": d["title"], "snippet": snip}))
+    hits.sort(key=lambda h: (-h[0], h[1]["path"]))
+    return [h for _, h in hits[:limit]]
+
+
 def file_get(query):
     rel = safe_rel(query.get("path", [""])[0])
     if not rel:
         raise PermissionError("path")
     full = os.path.join(NOTES, rel)
     exists = os.path.exists(full)
-    return {"path": rel, "text": read(rel), "mtime": os.path.getmtime(full) if exists else None, "exists": exists}
+    text = read(rel)
+    wiki, back = link_info(rel, text or "")
+    return {"path": rel, "text": text, "mtime": os.path.getmtime(full) if exists else None, "exists": exists,
+            "wiki": wiki, "backlinks": back}
 
 
 def file_put(body):
@@ -703,6 +768,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(200, {**state(), "sync": {"on": SYNC.enabled(), "error": SYNC.error}})
             if url.path == "/api/file":
                 return self.send(200, file_get(urllib.parse.parse_qs(url.query)))
+            if url.path == "/api/search":
+                return self.send(200, {"hits": search_notes(urllib.parse.parse_qs(url.query).get("q", [""])[0])})
             if url.path == "/api/stats":
                 return self.send(200, stats.collect(CLAUDE_PROJECTS, NOTES))
             if url.path == "/api/habit-idea":
