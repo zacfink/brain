@@ -341,7 +341,7 @@ a.it-row:hover { background: var(--tile-2); }
 #cv header h2 { margin: 0; font: 800 20px/1 var(--display); }
 .cv-hint { color: var(--muted); font-size: 12px; flex: 1; }
 #cvSaved { flex: 0 0 auto; }
-#cvStage { flex: 1; position: relative; overflow: hidden; cursor: grab; background-image: radial-gradient(color-mix(in srgb, var(--ink) 14%, transparent) 1px, transparent 1px); background-size: 24px 24px; touch-action: none; }
+#cvStage { flex: 1; position: relative; overflow: hidden; cursor: grab; background-image: radial-gradient(color-mix(in srgb, var(--ink) 14%, transparent) 1px, transparent 1px); background-size: 24px 24px; touch-action: none; -webkit-user-select: none; user-select: none; }
 #cvStage.panning { cursor: grabbing; }
 #cvWorld { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 #cvEdges { position: absolute; left: 0; top: 0; overflow: visible; width: 1px; height: 1px; color: var(--muted); pointer-events: none; }
