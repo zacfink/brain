@@ -526,6 +526,9 @@ body.front .fp { display: block; }
     <div class="lbl">Layout</div><div class="seg" id="segLayout"></div>
     <div class="lbl">Tile order</div><div class="seg" id="segOrder"></div>
     <div class="lbl">Tiles on the board</div><div class="tpicks" id="tilePicks"></div>
+    <div class="lbl">Style packs</div>
+    <p class="hint-p">Ways to organise your notes. Each adds capture types, starter tiles and how Claude files things. They stack, and turning one off keeps everything it made.</p>
+    <div class="tpicks" id="packPicks"></div>
     <div class="lbl">Web clipper</div>
     <p class="hint-p">Drag this to Safari's Favorites bar. On any page, click it to save the page (and any text you selected) as a note in <code>clips/</code>.</p>
     <a class="pill" id="clipLet" href="#">✂︎ Clip to Brain</a>
@@ -576,7 +579,6 @@ body.front .fp { display: block; }
 <div class="palette" id="palette" role="dialog" aria-label="Capture or jump">
   <input id="pInput" placeholder="What's on your mind?" autocomplete="off">
   <div class="kinds" id="kinds">
-    <button class="kind on" data-kind="note">Note</button><button class="kind" data-kind="idea">Idea</button><button class="kind" data-kind="todo">To-do</button><button class="kind" data-kind="person">Person</button><button class="kind" data-kind="routine">Routine</button>
     <small id="kindHint">Claude files it next session</small>
   </div>
   <div class="results" id="pResults"></div>
@@ -1110,8 +1112,16 @@ function drawSettings() {
   // every tile, hidden ones too; lit = on the board. Saved in claude/layout.json, so the phone hides the same ones.
   const off = new Set(S?.hidden || []), all = S ? BT.items(S, { all: true, graphSummary: S.graph && { nodes: S.graph.nodes } }) : [];
   $("tilePicks").innerHTML = all.map(i => `<button class="pill sm${off.has(i.key) ? "" : " on"}" aria-pressed="${!off.has(i.key)}" data-k="${esc(i.key)}">${esc(i.title)}</button>`).join("");
+  const pon = new Set(S?.packs?.on || []);
+  $("packPicks").innerHTML = (S?.packs?.all || []).map(p => `<button class="pill sm${pon.has(p.name) ? " on" : ""}" aria-pressed="${pon.has(p.name)}" data-p="${esc(p.name)}" title="${esc(p.blurb)}">${esc(p.title)}</button>`).join("");
   $("syncSw").classList.toggle("off", !themeSync); $("syncSw").setAttribute("aria-checked", themeSync);
 }
+$("packPicks").onclick = async e => {
+  const b = e.target.closest("[data-p]"); if (!b || !S) return;
+  const on = !(S.packs.on || []).includes(b.dataset.p), title = b.textContent;
+  try { await api("/api/pack", { name: b.dataset.p, on }); toast(on ? `${title} on. Its tiles and capture types are in.` : `${title} off. Everything it made stays.`); await load(); drawSettings(); }
+  catch (err) { toast(err.message); }
+};
 // Turning sync back on takes the shared theme, like the phone does.
 $("syncSw").onclick = () => {
   themeSync = !themeSync; try { localStorage.setItem("brain.themeSync", themeSync ? "on" : "off"); } catch {}
@@ -1765,11 +1775,15 @@ function resolve(base, href) {
 
 /* ---------- palette ---------- */
 let kind = "note", sel = -1, results = [], pick0 = -1;
+const KINDS = [["note", "Note", "What's on your mind?"], ["idea", "Idea", "What if…"], ["todo", "To-do", "Something to do"], ["person", "Person", "Who, and what about them?"], ["routine", "Routine", "e.g. Every Sunday at 6pm, plan my week"]];
+const kinds = () => KINDS.concat((S?.packs?.kinds || []).map(k => [k.key, k.label, k.prompt]));  // + the style packs that are on
 function openPalette(k = "note", q = "") {
-  kind = k; sel = q ? 0 : -1;
+  kind = kinds().some(x => x[0] === k) ? k : "note"; sel = q ? 0 : -1;
+  $("kinds").querySelectorAll(".kind").forEach(b => b.remove());
+  $("kindHint").insertAdjacentHTML("beforebegin", kinds().map(([v, l]) => `<button class="kind" data-kind="${v}">${esc(l)}</button>`).join(""));
   document.querySelectorAll(".kind").forEach(b => b.classList.toggle("on", b.dataset.kind === kind));
   $("pInput").value = q; $("palette").classList.add("on"); $("pScrim").classList.add("on");
-  $("pInput").placeholder = { note: "What's on your mind?", idea: "What if…", todo: "Something to do", person: "Who, and what about them?", routine: "e.g. Every Sunday at 6pm, plan my week" }[kind];
+  $("pInput").placeholder = kinds().find(x => x[0] === kind)[2] || "What's on your mind?";
   $("kindHint").textContent = kind === "routine" ? "Set up paused. Resume it in Routines." : "Claude files it next session";
   search(); setTimeout(() => $("pInput").focus(), 30);
 }
@@ -1826,7 +1840,7 @@ $("pScrim").onclick = closePalette;
 $("pInput").addEventListener("keydown", async e => {
   if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(sel + 1, results.length - 1); search(); }
   else if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(sel - 1, -1); search(); }
-  else if (e.key === "Tab") { e.preventDefault(); const ks = ["note", "idea", "todo", "person", "routine"]; openPalette(ks[(ks.indexOf(kind) + (e.shiftKey ? ks.length - 1 : 1)) % ks.length], $("pInput").value); }
+  else if (e.key === "Tab") { e.preventDefault(); const ks = kinds().map(x => x[0]); openPalette(ks[(ks.indexOf(kind) + (e.shiftKey ? ks.length - 1 : 1)) % ks.length], $("pInput").value); }
   else if (e.key === "Enter") {
     e.preventDefault();
     if (!e.shiftKey && pick0 >= 0 && results[pick0]) { closePalette(); return openAny(results[pick0].path); }

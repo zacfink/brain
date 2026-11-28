@@ -38,6 +38,7 @@ sys.path.insert(0, BRAIN)
 import build  # noqa: E402  (INDEX.md generator + frontmatter parser)
 from agents import Agents  # noqa: E402  (headless agent per capture, when agents/ exists)
 from routines import Routines  # noqa: E402  (Claude Code routines, cached in claude/routines.json)
+import packs  # noqa: E402  (style packs: extra capture types, starter tiles, filing rules)
 from sync import Sync  # noqa: E402  (git pull/commit/push for the phone app, when phone/ exists)
 import codex  # noqa: E402  (Codex adapter: brain block in ~/.codex/AGENTS.md)
 import predictions  # noqa: E402  (how well Claude knows you: claude/predictions.md)
@@ -238,9 +239,10 @@ def folder_view(meta):
             continue
         fields = {k: field_text(v) for k, v in d["meta"].items() if k not in ("title", "name")}
         items.append({"path": d["path"].replace(os.sep, "/"), "title": str(d["title"]), "fields": fields})
-    for cond in build.as_list(meta.get("where")):
+    for cond in build.as_list(meta.get("where")):  # field=value, or field!=value
         k, _, v = str(cond).partition("=")
-        items = [i for i in items if i["fields"].get(k.strip(), "").lower() == v.strip().lower()]
+        neg, k, v = k.endswith("!"), k.rstrip("!").strip(), v.strip().lower()
+        items = [i for i in items if (i["fields"].get(k, "").lower() == v) != neg]
     cols = [str(c) for c in build.as_list(meta.get("columns"))]
     if not cols:
         for i in items:
@@ -355,6 +357,8 @@ def state():
         "decisions": build.decisions_due(NOTES, t),
         "agents": AGENTS.recent(),
         "routines": ROUTINES.load(),
+        "packs": {"on": packs.active(NOTES), "kinds": packs.kinds(NOTES),
+                  "all": [{"name": p["name"], "title": p["title"], "blurb": p["blurb"]} for p in packs.load().values()]},
         "theme": saved_theme(),
         "layout": saved_layout(),
         "hidden": saved_hidden(),
@@ -648,6 +652,15 @@ def act_nudge(body):
     write("nudges.md", set_fields(read("nudges.md"), nid, updates))
 
 
+def act_pack(body):
+    """Settings → Style packs: turn one on (creates its folders and starter tiles) or off (keeps everything)."""
+    name = str(body.get("name") or "")
+    if name not in packs.load():
+        raise ValueError("no such pack")
+    TOUCHED.update((packs.turn_on if body.get("on") else packs.turn_off)(NOTES, name))
+    rebuild_index()
+
+
 def act_habit(body):
     status = body.get("status")
     if status not in ("on", "off", "proposed"):
@@ -656,10 +669,16 @@ def act_habit(body):
 
 
 def act_capture(body):
-    kind = body.get("kind") if body.get("kind") in ("note", "idea", "todo", "person", "routine") else "note"
+    pack_kinds = [k["key"] for k in packs.kinds(NOTES)]
+    kind = body.get("kind") if body.get("kind") in packs.BASE_KINDS + tuple(pack_kinds) else "note"
     text = " ".join(str(body.get("text") or "").split())[:2000]
     if not text:
         raise ValueError("empty")
+    to = packs.target(NOTES, kind)
+    if to:  # a pack type that goes straight into a note (Journal-first: today's note); no agent needed
+        current = read(to) or "# %s\n" % os.path.basename(to)[:-3]
+        write(to, current.rstrip("\n") + "\n- %s · %s\n" % (datetime.datetime.now().strftime("%H:%M"), text))
+        return
     if kind != "routine":  # a routine request isn't a thought to file: the agent sets it up, and its report is the record
         current = read("inbox.md") or "# Inbox\n"
         stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -1033,7 +1052,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.authed():
             return self.send(403, {"error": "forbidden"})
         routes = {"/api/canvas": canvas_put, "/api/nudge": act_nudge, "/api/habit": act_habit, "/api/capture": act_capture,
-                  "/api/idea": act_idea, "/api/project": act_project, "/api/habit-new": act_habit_new, "/api/theme": act_theme, "/api/layout": act_layout}
+                  "/api/idea": act_idea, "/api/project": act_project, "/api/habit-new": act_habit_new, "/api/theme": act_theme, "/api/layout": act_layout,
+                  "/api/pack": act_pack}
         path = urllib.parse.urlparse(self.path).path
         try:
             if path == "/api/usage":  # a tile was opened: count it, no commit

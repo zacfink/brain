@@ -444,6 +444,9 @@ body.front #board { margin-top: 22px; }
     <div class="secpick" id="ordPick"></div>
     <label>Tiles on the board</label>
     <div class="secpick" id="tilePick"></div>
+    <label>Style packs</label>
+    <div class="secpick" id="packPick"></div>
+    <p class="help">Ways to organise your notes: capture types, starter tiles and how Claude files things. Your Mac sets them up; turning one off keeps what it made.</p>
     <label>Show on home</label>
     <div class="secpick" id="secPick"></div>
     <p class="help">Brain on your phone reads your private notes repo on GitHub. Nothing is stored anywhere except this phone.</p>
@@ -537,6 +540,7 @@ async function loadState() {
 /* ---------- actions: optimistic here, real once the Action applies them ---------- */
 function optimistic(a, S) {
   const b = a.body;
+  if (a.action === "pack" && S.packs) S.packs.on = b.on ? [...new Set([...S.packs.on, b.name])] : S.packs.on.filter(x => x !== b.name);
   if (a.action === "nudge") { const n = S.nudges.find(x => x.id === b.id); if (n) n.status = b.action === "snooze" ? "snoozed" : b.action; }
   if (a.action === "idea") S.ideas = S.ideas.filter(l => l !== b.text);
   if (a.action === "habit") { const h = S.habits.find(x => x.id === b.id); if (h) h.status = b.status; }
@@ -805,7 +809,11 @@ function drawLayPick() {
   const off = new Set(S?.hidden || []), g = S?.graph;
   $("tilePick").innerHTML = S && BT ? BT.items(S, { today: today(), all: true, graphSummary: g && { ...g, legend: g.legend || g.clusters } })
     .map(i => `<button type="button" class="pill${off.has(i.key) ? "" : " on"}" aria-pressed="${!off.has(i.key)}" data-tile-pick="${esc(i.key)}">${esc(i.title)}</button>`).join("") : "";
+  const pon = new Set(S?.packs?.on || []);
+  $("packPick").innerHTML = (S?.packs?.all || []).map(p => `<button type="button" class="pill${pon.has(p.name) ? " on" : ""}" aria-pressed="${pon.has(p.name)}" data-pack-pick="${esc(p.name)}">${esc(p.title)}</button>`).join("");
 }
+document.addEventListener("click", e => { const b = e.target.closest("[data-pack-pick]"); if (!b || !S) return; const n = b.dataset.packPick, on = !(S.packs.on || []).includes(n);
+  tap(); act("pack", { name: n, on }, on ? "Turning it on" : "Turning it off"); drawLayPick(); });
 document.addEventListener("click", e => { const b = e.target.closest("[data-tile-pick]"); if (!b || !S) return; const k = b.dataset.tilePick, h = S.hidden || [];
   tap(); act("layout", { hidden: h.includes(k) ? h.filter(x => x !== k) : [...h, k] }); lastHero = ""; drawLayPick(); });
 document.addEventListener("click", e => { if (e.target.closest("[data-ord]") && S?.layout?.length) { tap(); act("layout", { order: [] }); drawLayPick(); } });
@@ -1172,8 +1180,11 @@ const CAP = {
 };
 let capType = "note", sparkI = 0, sparkT = null;
 const spring = () => getComputedStyle(document.documentElement).getPropertyValue("--spring").trim() || "ease-out";  // Brain's shared spring curve
+const types = () => TYPES.concat((S?.packs?.kinds || []).map(k => [k.key, k.label]));  // + the style packs that are on
 function drawTypes() {
-  $("types").innerHTML = TYPES.map(([k, l]) => `<button type="button" data-type="${k}">${l}</button>`).join("");
+  for (const k of S?.packs?.kinds || []) CAP[k.key] ||= [k.prompt || "What's on your mind?", CAP.note[1], [k.label.toLowerCase() + " for later"]];
+  if (!types().some(t => t[0] === capType)) capType = "note";
+  $("types").innerHTML = types().map(([k, l]) => `<button type="button" data-type="${k}">${esc(l)}</button>`).join("");
   setType(capType, false); drawRecent();
 }
 function setType(k, anim) {

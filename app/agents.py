@@ -196,6 +196,9 @@ class Agents:
         meta = {"status": "running", "type": kind, "queued": self._read(path)[0].get("queued", now()), "started": now()}
         self._write(path, meta, text)
         command, prompt = self.command, PROMPT.format(kind=kind, text=text)
+        import packs  # here, not at the top, like routines
+        if packs.rules(self.notes):  # the style packs he turned on decide where things go
+            prompt += "\n\nFile it the way his style packs say:\n" + packs.rules(self.notes)
         if kind == "routine":  # its own prompt, and RemoteTrigger is the only tool; other kinds never get it
             import routines  # here, not at the top: routines imports this module
             command = self.routine_command or routines.create_command()

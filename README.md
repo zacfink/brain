@@ -267,6 +267,35 @@ Prompt with `set BRAIN_AGENT=codex` followed by `%USERPROFILE%\Notes\.brain\bin\
 **Why markdown files instead of a database?** Claude reads and edits them with the tools it already has. Opening
 a file costs nothing until it's needed, and you stay in control of your own data.
 
+## Style packs
+
+Brain can be shaped like the person using it. A **style pack** is a ready-made way to organise notes. It adds:
+capture types to ⌘K and the phone, starter tiles (folder views), and rules for where Claude files things. Packs stack.
+For example, a student who is job hunting turns on both of those packs.
+
+| Pack | Folders | Capture types | Tiles |
+|---|---|---|---|
+| Student | courses/, deadlines/ | Assignment, Exam | Deadlines (open ones, by due date), Courses |
+| Job seeker | applications/ | Application, Contact | Applications board by status |
+| Builder | projects/, specs/, bugs/ | Spec, Bug | Projects table, Bugs board |
+| Manager / founder | people/, decisions/ | 1:1, Decision | Follow-ups, Decisions to re-check |
+| Creator | content/ | Draft, Post idea | Pipeline board (idea → draft → scheduled → posted) |
+| Researcher | sources/, notes/ | Source, Quote | Reading list, Sources |
+| Minimal (PARA) | projects/, areas/, resources/, archive/ | (none extra) | Areas, Resources |
+| Journal-first | daily/ | Journal (goes straight into today's note) | Days |
+
+You can turn them on in either of these places:
+- Settings → **Style packs**, on the Mac or the phone.
+- With `python3 .brain/app/packs.py on student`. Run it with no arguments to list the packs.
+
+Turning a pack on does three things:
+1. It creates its folders, plus any of its tiles you don't already have. It never overwrites a tile you've edited.
+2. It adds the pack to `packs:` in `me.md`.
+3. Claude gets the pack's filing rules, both at the start of each session and in each capture agent.
+
+Turning a pack off keeps everything it made. A pack is one markdown file in [`packs/`](packs/), so making your own
+is copying one and editing it.
+
 ## Background agents (optional)
 
 Create an `agents/` folder in your notes and anything you capture in the app (a note, idea, todo, person or habit

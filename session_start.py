@@ -74,6 +74,14 @@ def context():
     if brainstorm:
         lines.append("%s brainstormed these habits in the app — early in this session, talk each through with them, "
                      "sharpen the wording/why, then set status on or off as they decide: " % name + " | ".join(brainstorm))
+    try:  # style packs he turned on (me.md packs:) say where things get filed
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "app"))
+        import packs
+        rules = packs.rules(NOTES)
+    except Exception:  # noqa: BLE001  never block a session over a pack file
+        rules = ""
+    if rules:
+        lines.append("Style packs on — file captures and new notes this way:\n" + rules)
     if inbox:
         lines.append("Inbox has %d capture(s) from the app — file each into the right note, then delete it from inbox.md:" % len(inbox))
         lines += ["  - " + i for i in inbox[:15]]
