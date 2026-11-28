@@ -524,7 +524,11 @@ const b64 = s => {  // in slices: spreading a long capture's bytes into one call
 
 async function loadState() {
   const r = await gh("phone/state.json");
-  if (r.status === 404) throw new Error("No phone/state.json yet. The notes repo's Brain action hasn't run.");
+  if (r.status === 404) {  // GitHub says 404 both for a missing file and for a repo the key can't see
+    const repo = await fetch(`https://api.github.com/repos/${cfg.repo}`, { headers: { Authorization: `Bearer ${cfg.token}` } });
+    throw new Error(repo.ok ? "No phone/state.json yet. The notes repo's Brain action hasn't run."
+      : `Can't see the repo "${cfg.repo}". Check its name in Settings (owner/repo), and that the key was made for that repo.`);
+  }
   if (!r.ok) throw new Error(`GitHub said ${r.status}.`);
   S = await r.json(); store.set("state", S); phoneTheme();
   for (const f of S.failed || []) if (outbox.some(o => o.id === f.id) || gone.delete(f.id)) toast("Couldn't apply one change: " + f.error);
