@@ -47,7 +47,7 @@ class PacksTest(unittest.TestCase):
         self.assertIn("tiles/deadlines.md", written)
         self.assertTrue(os.path.isdir(os.path.join(self.dir, "deadlines")))
         meta, _ = build.parse_frontmatter(open(os.path.join(self.dir, "tiles", "deadlines.md")).read())
-        self.assertEqual((meta["from"], meta["where"], meta["columns"]), ("deadlines", "status!=done", ["course", "due", "weight", "status"]))
+        self.assertEqual((meta["from"], meta["where"], meta["columns"]), ("deadlines", "status!=done", ["due", "course", "weight", "status"]))
         packs.turn_on(self.dir, "job-seeker")
         self.assertEqual(packs.active(self.dir), ["student", "job-seeker"])
         self.assertEqual(build.parse_frontmatter(open(os.path.join(self.dir, "me.md")).read())[0]["name"], "Ada")  # me.md kept

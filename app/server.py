@@ -266,6 +266,8 @@ def custom_tiles():
         rel = "tiles/" + os.path.basename(path)  # "/" on Windows too: the page uses it as a note path
         meta, _ = build.parse_frontmatter(read(rel))
         cmd, note = meta.get("refresh"), ""
+        if os.environ.get("GITHUB_ACTIONS"):  # the phone's builder: refreshes are the Mac's job, so no warning either
+            cmd = None
         if cmd and not refresh_allowed(cmd):
             note = "Not refreshing: add its command to ~/.config/brain/refresh-allow on this Mac."
         elif cmd and datetime.datetime.now().timestamp() - REFRESHED.get(rel, 0) > 300:
