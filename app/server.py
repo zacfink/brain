@@ -834,6 +834,30 @@ def act_clip(body):
     return {"path": rel}
 
 
+def history(query):
+    """A note's past versions from the notes repo's git history: the list, or one version's text (rev=)."""
+    rel = safe_rel(query.get("path", [""])[0])
+    if not rel:
+        raise PermissionError("path")
+    git = lambda *a: subprocess.run(["git", "-C", NOTES, *a], capture_output=True, text=True, timeout=20)
+    rev = query.get("rev", [""])[0]
+    if rev:
+        if not re.fullmatch(r"[0-9a-f]{7,40}", rev):
+            raise ValueError("bad version")
+        r = git("show", "%s:%s" % (rev, rel.replace(os.sep, "/")))
+        if r.returncode:
+            raise ValueError("That version isn't in the history.")
+        return {"text": r.stdout}
+    r = git("log", "--follow", "-n", "60", "--format=%h%x1f%aI%x1f%s", "--", rel)
+    if r.returncode:
+        return {"versions": [], "error": "Your notes folder isn't a git repo, so there's no history."}
+    out = []
+    for line in r.stdout.splitlines():
+        h, when, msg = (line.split("\x1f") + ["", ""])[:3]
+        out.append({"rev": h, "when": when, "msg": msg})
+    return {"versions": out}
+
+
 def file_get(query):
     rel = safe_rel(query.get("path", [""])[0])
     if not rel:
@@ -922,6 +946,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(200, {**state(), "sync": {"on": SYNC.enabled(), "error": SYNC.error}})
             if url.path == "/api/file":
                 return self.send(200, file_get(urllib.parse.parse_qs(url.query)))
+            if url.path == "/api/history":
+                return self.send(200, history(urllib.parse.parse_qs(url.query)))
             if url.path == "/api/search":
                 return self.send(200, {"hits": search_notes(urllib.parse.parse_qs(url.query).get("q", [""])[0])})
             if url.path == "/api/stats":
@@ -933,6 +959,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(200, g) if g else self.send(404, {"error": "No graph yet. Run graphify on your notes."})
         except PermissionError:
             return self.send(403, {"error": "That path isn't a note."})
+        except ValueError as e:
+            return self.send(400, {"error": str(e)})
         except Exception as e:
             return self.send(500, {"error": str(e)})
         self.send(404, {"error": "not found"})

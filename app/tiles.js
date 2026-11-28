@@ -415,7 +415,36 @@ function previewPositions(rects, order, cols) {
   return out;
 }
 const colsFor = w => w >= 1500 ? 12 : w >= 1100 ? 10 : w >= 800 ? 8 : w >= 560 ? 6 : 4;
-const API = { moveTo, previewPositions, colsFor, nextUp, countdown, fit, strip, items, templates, solve, outline, renderPart, renderBlock, esc, ICONS, ROW, GAP };
+// Diagrams and math in notes: mermaid and KaTeX load from a CDN only the first time a note needs them.
+const loaded = {};
+const load = (src, css) => loaded[src] || (loaded[src] = new Promise((ok, no) => {
+  if (css) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = css; document.head.appendChild(l); }
+  const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = () => { delete loaded[src]; no(new Error("offline")); }; document.head.appendChild(sc);
+}));
+async function extras(root) {
+  const charts = [...root.querySelectorAll("pre.mermaid:not([data-done])")], math = [...root.querySelectorAll(".math:not([data-done])")];
+  if (charts.length) {
+    try {
+      await load("https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js");
+      const dark = matchMedia("(prefers-color-scheme: dark)").matches || /dark/.test(document.documentElement.dataset.theme || "");
+      window.mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "neutral", securityLevel: "strict" });
+      for (const el of charts) { el.dataset.done = "1"; el.textContent = el.dataset.src; }
+      await window.mermaid.run({ nodes: charts, suppressErrors: true });
+    } catch { charts.forEach(el => el.dataset.done = "1"); }  // offline: the diagram's source stays readable
+  }
+  if (math.length) {
+    try {
+      await load("https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js", "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css");
+      // MathML output: Safari draws it natively, and it works on pages in quirks mode (Brain's Mac page), where KaTeX's HTML output refuses to
+      for (const el of math) { el.dataset.done = "1"; el.innerHTML = window.katex.renderToString(el.dataset.tex, { displayMode: el.classList.contains("display"), throwOnError: false, output: "mathml" }); }
+    } catch { math.forEach(el => el.dataset.done = "1"); }
+  }
+}
+// Re-run whenever a note view's content changes, so every place that renders markdown gets diagrams and math.
+function watchExtras(...els) {
+  for (const el of els) if (el) new MutationObserver(() => { clearTimeout(el._x); el._x = setTimeout(() => extras(el), 120); }).observe(el, { childList: true, subtree: true });
+}
+const API = { extras, watchExtras, moveTo, previewPositions, colsFor, nextUp, countdown, fit, strip, items, templates, solve, outline, renderPart, renderBlock, esc, ICONS, ROW, GAP };
 if (typeof window !== "undefined") window.BrainTiles = API;
 if (typeof module !== "undefined" && module.exports) module.exports = API;
 })();

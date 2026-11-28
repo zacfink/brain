@@ -329,6 +329,12 @@ a.it-row:hover { background: var(--tile-2); }
 .fcard { background: var(--tile); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; display: grid; gap: 3px; font-size: 14px; }
 .fcard small { color: var(--muted); font-size: 12px; }
 .fcard small b { font-weight: 600; text-transform: capitalize; }
+.hist { list-style: none; padding: 0; margin: 0; }
+.hist button { all: unset; cursor: pointer; display: grid; gap: 2px; width: 100%; padding: 10px 8px; border-bottom: 1px solid var(--line); box-sizing: border-box; }
+.hist button:hover, .hist button:focus-visible { background: var(--tile-2); }
+.hist span { color: var(--muted); font-size: 13px; }
+.hist-bar { display: flex; gap: 10px; align-items: center; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.hist-bar span { flex: 1; color: var(--muted); font-size: 13px; }
 img.att { max-width: 100%; border-radius: 10px; border: 1px solid var(--line); margin: 6px 0; display: block; }
 .hint-p { font-size: 13px; color: var(--muted); margin: 4px 0 10px; }
 .backlinks { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; }
@@ -528,6 +534,7 @@ body.front .fp { display: block; }
     <span class="path" id="dPath"></span>
     <span class="status-line" id="dStatus"></span>
     <span id="dActions" class="open"></span>
+    <button class="pill sm" id="dHist" title="Past versions of this note">History</button>
     <button class="pill sm" id="dEdit">Edit</button>
     <button class="pill sm yes" id="dSave" hidden>Save <kbd style="margin-left:4px;background:transparent;border-color:color-mix(in srgb, var(--good-ink) 30%, transparent);color:var(--good-ink)">⌘S</kbd></button>
     <button class="ib" id="dClose" title="Close (Esc)"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -1468,6 +1475,8 @@ function inline(s) {
   s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, src) => /^https?:/.test(src) ? `<img src="${src}" alt="${alt}" loading="lazy">` : media(resolve(doc?.path || "", src.replace(/&amp;/g, "&")), alt));
   s = s.replace(/\[\[([^\]|#]+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (m, n, h, a) => `<a href="#" class="wiki" data-wiki="${n.trim()}">${a || n}</a>`);
   s = s.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[\s(])_([^_]+)_(?=[\s).,]|$)/g, "$1<i>$2</i>");
+  s = s.split(/(<code>[\s\S]*?<\/code>)/).map((part, k) => k % 2 ? part : part.replace(/(^|[^\\$\w])\$(?=\S)([^$\n]+?)(?<=\S)\$(?![\d$(])/g,
+    (m, pre, tex) => `${pre}<span class="math" data-tex="${tex}">${tex}</span>`)).join("");  // inline $math$; money like "$5 and $6" and shell "$(…)" stay text
   s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, h) => /^https?:/.test(h.replace(/&amp;/g, "&"))
     ? `<a href="${h}" target="_blank" rel="noopener">${t}</a>` : `<a href="#" data-link="${h}">${t}</a>`);
   s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
@@ -1483,7 +1492,8 @@ function md(src) {
   const lines = src.replace(/\r/g, "").split("\n"); const out = []; let i = 0;
   while (i < lines.length) {
     const l = lines[i]; let m;
-    if (/^```/.test(l)) { const b = []; i++; while (i < lines.length && !/^```/.test(lines[i])) b.push(lines[i++]); out.push(`<pre><code>${esc(b.join("\n"))}</code></pre>`); i++; continue; }
+    if (/^```/.test(l)) { const lang = l.slice(3).trim().toLowerCase(), b = []; i++; while (i < lines.length && !/^```/.test(lines[i])) b.push(lines[i++]); out.push(lang === "mermaid" ? `<pre class="mermaid" data-src="${esc(b.join("\n"))}">${esc(b.join("\n"))}</pre>` : lang === "math" ? `<div class="math display" data-tex="${esc(b.join("\n"))}">${esc(b.join("\n"))}</div>` : `<pre><code>${esc(b.join("\n"))}</code></pre>`); i++; continue; }
+    if (/^\$\$/.test(l.trim())) { const b = [l.trim().slice(2)]; i++; if (!/\$\$\s*$/.test(b[0]) || b[0].length < 2) { while (i < lines.length && !/\$\$\s*$/.test(lines[i])) b.push(lines[i++]); b.push(lines[i++] || ""); } const tex = b.join("\n").replace(/\$\$\s*$/, "").trim(); out.push(`<div class="math display" data-tex="${esc(tex)}">${esc(tex)}</div>`); continue; }
     if ((m = l.match(/^(#{1,4}) (.+)/))) { out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); i++; continue; }
     if (/^---+\s*$/.test(l)) { out.push("<hr>"); i++; continue; }
     if (/^\|/.test(l)) {
@@ -1510,7 +1520,7 @@ function md(src) {
     }
     if (/^> /.test(l)) { out.push(`<blockquote>${inline(l.slice(2))}</blockquote>`); i++; continue; }
     if (!l.trim()) { i++; continue; }
-    const p = []; while (i < lines.length && lines[i].trim() && !/^(#|```|\||\s*[-*] |\s*\d+\. |> )/.test(lines[i])) p.push(lines[i++]);
+    const p = []; while (i < lines.length && lines[i].trim() && !/^(#|```|\$\$|\||\s*[-*] |\s*\d+\. |> )/.test(lines[i])) p.push(lines[i++]);
     out.push(`<p>${inline(p.join(" "))}</p>`);
   }
   return out.join("\n");
@@ -1578,6 +1588,28 @@ async function saveDoc() {
 }
 $("dText").addEventListener("input", () => { doc.dirty = true; $("dStatus").textContent = "unsaved"; $("dPreview").innerHTML = renderDoc($("dText").value); });
 $("dEdit").onclick = () => setMode(true);
+// History: past versions from git. Picking one shows it; "Restore" puts it in the editor, so saving works as usual.
+$("dHist").onclick = async () => {
+  if (!doc) return;
+  try {
+    const { versions, error } = await api("/api/history?path=" + encodeURIComponent(doc.path));
+    if (error || !versions.length) return toast(error || "No history for this note yet.");
+    setMode(false);
+    $("dView").innerHTML = `<h2>History</h2><p class="hint-p">${versions.length} saved versions, newest first. Pick one to read it.</p><ul class="hist">${versions.map(v =>
+      `<li><button data-rev="${esc(v.rev)}"><b>${esc(new Date(v.when).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}</b><span>${esc(v.msg)}</span></button></li>`).join("")}</ul>`;
+  } catch (e) { toast(e.message); }
+};
+$("dView").addEventListener("click", async e => {
+  const b = e.target.closest("[data-rev],[data-restore],[data-histback]"); if (!b || !doc) return;
+  if (b.dataset.histback !== undefined) return $("dHist").click();
+  if (b.dataset.restore !== undefined) { setMode(true); $("dText").value = doc.histText; $("dText").dispatchEvent(new Event("input")); return toast("Old version is in the editor. Save to restore it."); }
+  try {
+    const { text } = await api(`/api/history?path=${encodeURIComponent(doc.path)}&rev=${b.dataset.rev}`);
+    doc.histText = text;
+    $("dView").innerHTML = `<div class="hist-bar"><button class="pill sm" data-histback>← All versions</button><span>Version ${esc(b.dataset.rev)}</span><button class="pill sm yes" data-restore>Restore this version</button></div>` + renderDoc(text);
+    $("dView").scrollTop = 0;
+  } catch (err) { toast(err.message); }
+});
 // Paste or drop an image or PDF into the editor: it's saved in attachments/ and linked at the cursor.
 async function attachFiles(files) {
   for (const f of files) {
@@ -1810,6 +1842,7 @@ async function clipFromHash(h) {
   catch (err) { toast(err.message); }
 }
 
+BrainTiles.watchExtras($("dView"), $("dPreview"));
 /* ---------- boot ---------- */
 load("load").then(() => { freshenRoutines(); if (location.hash.startsWith("#clip=")) { clipFromHash(location.hash); return initMap(); } const h = decodeURIComponent(location.hash.slice(1)); if (h === "people") openTile("people", board.querySelector('.bt[data-k="people"]') || settingsBtn); else if (h.endsWith(".md")) openDoc(h); initMap(); });
 const idle = () => !doc && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || "");
