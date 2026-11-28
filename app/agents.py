@@ -81,6 +81,7 @@ def now():
 class Agents:
     def __init__(self, notes, command=None, timeout=TIMEOUT, routine_command=None):
         self.notes = notes
+        self.on_done = lambda: None  # Brain sets this to sync the finished report
         self.routine_command = routine_command  # None: routines.create_command(), built when a routine job runs
         self.dir = os.path.join(notes, "agents")
         self.command = command or default_command(notes)
@@ -214,3 +215,7 @@ class Agents:
             status, report = "failed", str(e)
         meta.update(status=status, finished=now())
         self._write(path, meta, text, report[:2000])
+        try:
+            self.on_done()
+        except Exception:
+            pass

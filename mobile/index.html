@@ -1329,7 +1329,7 @@ function toast(msg) { $("toast").textContent = msg; $("toast").classList.add("on
 async function refresh(manual) {
   if (!cfg) return;
   $("refresh").classList.add("spin");
-  try { await loadState(); error = null; if (manual) toast("Up to date"); if (S.graph && `${S.graph.nodes}:${S.graph.links}` !== gSig) loadGraph(); }
+  try { await loadState(); if (!outbox.some(o => !o.sent)) error = null; if (manual) toast("Up to date"); if (S.graph && `${S.graph.nodes}:${S.graph.links}` !== gSig) loadGraph(); }
   catch (e) { error = e.auth ? e.message : navigator.onLine ? e.message : "Offline. Showing what you last saw."; }
   $("refresh").classList.remove("spin");
   render();

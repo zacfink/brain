@@ -1604,16 +1604,17 @@ function closeDoc() {
   if (doc?.dirty && !confirm("Discard unsaved changes?")) return;
   $("scrim").classList.remove("on"); $("drawer").classList.remove("on"); doc = null;
   history.replaceState(null, "", location.pathname);
+  load("bg");  // polling pauses while a note is open, so catch up now
 }
 async function saveDoc() {
   if (!doc) return;
   const text = $("dText").value;
   try {
-    const r = await api("/api/file", { path: doc.path, text, mtime: doc.mtime });
-    Object.assign(doc, { text, mtime: r.mtime, exists: true, dirty: false });
+    const r = await api("/api/file", { path: doc.path, text, mtime: doc.force ? null : doc.mtime });
+    Object.assign(doc, { text, mtime: r.mtime, exists: true, dirty: false, force: false });
     $("dStatus").textContent = "saved"; $("dStatus").className = "status-line";
     setMode(false); toast(pick(["Saved.", "Written down.", "Locked in."])); load();
-  } catch (e) { $("dStatus").textContent = e.message; $("dStatus").className = "status-line err"; }
+  } catch (e) { if (e.status === 409) doc.force = true; $("dStatus").textContent = e.message; $("dStatus").className = "status-line err"; }
 }
 $("dText").addEventListener("input", () => { doc.dirty = true; $("dStatus").textContent = "unsaved"; $("dPreview").innerHTML = renderDoc($("dText").value); });
 $("dEdit").onclick = () => setMode(true);

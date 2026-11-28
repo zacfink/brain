@@ -60,6 +60,7 @@ def routine_history():
     finally:
         HISTORY.release()
 SYNC = Sync(NOTES, on_pulled=AGENTS.drain_pending)
+AGENTS.on_done = lambda: SYNC.commit(SYNC.dirty("agents"), "brain: agent report")
 TOUCHED = set()  # notes files written since the last sync commit
 
 
@@ -267,10 +268,12 @@ def custom_tiles():
             note = "Not refreshing: add its command to ~/.config/brain/refresh-allow on this Mac."
         elif cmd and datetime.datetime.now().timestamp() - REFRESHED.get(rel, 0) > 300:
             REFRESHED[rel] = datetime.datetime.now().timestamp()
-            try:
-                subprocess.run(cmd, shell=True, cwd=NOTES, timeout=15, capture_output=True)
-            except subprocess.TimeoutExpired:
-                pass
+            def run(cmd=cmd, rel=rel):  # in the background, so a slow command never holds up the page
+                try:
+                    subprocess.run(cmd, shell=True, cwd=NOTES, timeout=15, capture_output=True)
+                except subprocess.TimeoutExpired:
+                    pass
+            threading.Thread(target=run, daemon=True).start()
         meta, body = build.parse_frontmatter(read(rel))
         rows = [[p.strip() for p in (l[2:].split(" · ", 1) + [""])[:2]] for l in body.splitlines() if l.startswith("- ")]
         view = folder_view(meta) if meta.get("from") else None
@@ -911,7 +914,7 @@ def file_put(body):
         raise PermissionError("path")
     full = os.path.join(NOTES, rel)
     if os.path.exists(full) and body.get("mtime") is not None and abs(os.path.getmtime(full) - float(body["mtime"])) > 0.001:
-        return 409, {"error": "This file changed on disk since you opened it (Claude may have edited it). Reload to see the new version."}
+        return 409, {"error": "This file changed on disk since you opened it (Claude may have edited it). Press Save again to keep yours, or close without saving to see theirs."}
     write(rel, str(body.get("text", "")))
     rebuild_index()
     return 200, {"ok": True, "mtime": os.path.getmtime(full)}
@@ -941,7 +944,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def commit_touched(self, message):
-        files = sorted(TOUCHED)
+        files = sorted(TOUCHED | set(SYNC.dirty("agents", "tiles")))  # agent reports and refreshed tiles ride along
         if SYNC.commit(files, message) is not False:  # a refused commit keeps them for the next one
             TOUCHED.difference_update(files)
 
@@ -1068,6 +1071,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(500, {"error": "%s: %s" % (type(e).__name__, e)})
 
 
+_GRAPH = [None, None]  # (mtime, trimmed graph)
+
+
 def graph_get():
     """The graphify knowledge graph of the notes (graphify-out/graph.json), trimmed for drawing.
     Returns None when there isn't one, so the app just hides the Map tile.
@@ -1080,6 +1086,9 @@ def graph_get():
             return None
         with open(pub, encoding="utf-8") as f:
             return json.load(f)
+    m = os.path.getmtime(path)
+    if _GRAPH[0] == m:
+        return _GRAPH[1]
     with open(path, encoding="utf-8") as f:
         g = json.load(f)
     nodes = [{"id": n["id"], "label": n.get("label") or n["id"], "group": n.get("community"),
@@ -1087,7 +1096,8 @@ def graph_get():
              for n in g.get("nodes", [])]
     ids = {n["id"] for n in nodes}
     links = [[l["source"], l["target"]] for l in g.get("links", []) if l["source"] in ids and l["target"] in ids]
-    return {"nodes": nodes, "links": links, "built": datetime.datetime.fromtimestamp(os.path.getmtime(path)).date().isoformat()}
+    _GRAPH[:] = [m, {"nodes": nodes, "links": links, "built": datetime.datetime.fromtimestamp(m).date().isoformat()}]
+    return _GRAPH[1]
 
 
 def graph_summary():

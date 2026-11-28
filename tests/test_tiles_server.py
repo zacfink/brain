@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import threading
 import unittest
 os.environ["CODEX_HOME"] = tempfile.mkdtemp()  # never write the real ~/.codex/AGENTS.md from tests
@@ -118,6 +119,12 @@ class CustomTilesTest(unittest.TestCase):
         server.REFRESHED.clear()
         (t,) = server.custom_tiles()
         self.assertEqual((t["slug"], t["title"], t["path"]), ("music", "Recently played", "tiles/music.md"))
+        self.assertEqual(t["rows"], [["old", ""]])  # the refresh runs in the background; this poll shows the old rows
+        for _ in range(100):  # ...and the next one shows what it wrote
+            (t,) = server.custom_tiles()
+            if t["rows"] != [["old", ""]]:
+                break
+            time.sleep(0.05)
         self.assertEqual(t["rows"], [["Nights", "Frank Ocean"]])
 
     def test_a_refresh_not_on_this_macs_list_never_runs(self):

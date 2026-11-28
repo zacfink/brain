@@ -30,10 +30,15 @@ class Sync:
         """Returns True if it pulled cleanly (or had nothing to do)."""
         if not self.enabled() or time.time() - self.last < gap:
             return True
+        self.last = time.time()
+        try:
+            self._git("fetch", "--quiet")  # the slow, network part, outside the lock so saves don't wait on it
+        except subprocess.TimeoutExpired:
+            self.error = "Pull timed out. Offline?"
+            return False
         with self.lock:
-            self.last = time.time()
             try:
-                p = self._git("pull", "--rebase", "--autostash", "--quiet")
+                p = self._git("rebase", "--autostash", "--quiet", "@{u}")
             except subprocess.TimeoutExpired:
                 self.error = "Pull timed out. Offline?"
                 return False
@@ -69,20 +74,30 @@ class Sync:
         threading.Thread(target=self.push, daemon=True).start()
         return True
 
+    def dirty(self, *dirs):
+        """Changed or new files under these folders (paths relative to the notes folder)."""
+        if not self.enabled():
+            return []
+        out = self._git("status", "--porcelain", "-uall", "--", *dirs).stdout
+        return [l[3:].strip('"') for l in out.splitlines()]
+
     def push(self):
-        with self.lock:
-            for _ in range(3):
-                try:
-                    if self._git("push", "--quiet").returncode == 0:
-                        return True
-                    # Rejected: the phone (or GitHub) pushed first. Take theirs, replay ours, try again.
-                    p = self._git("pull", "--rebase", "--autostash", "--quiet")
-                except subprocess.TimeoutExpired:
-                    self.error = "Push timed out. Offline? It will retry on the next change."
-                    return False
-                if p.returncode != 0:
-                    self._git("rebase", "--abort")
-                    self.error = "Sync paused: your Mac and GitHub both changed the same note. Fix it in a terminal or ask Claude."
-                    return False
-            self.error = "Push kept failing. It will retry on the next change."
-            return False
+        # Network calls run outside the lock (a push only reads commits); only the rebase after a rejection holds it.
+        for _ in range(3):
+            try:
+                if self._git("push", "--quiet").returncode == 0:
+                    return True
+                # Rejected: the phone (or GitHub) pushed first. Take theirs, replay ours, try again.
+                self._git("fetch", "--quiet")
+                with self.lock:
+                    p = self._git("rebase", "--autostash", "--quiet", "@{u}")
+                    if p.returncode != 0:
+                        self._git("rebase", "--abort")
+            except subprocess.TimeoutExpired:
+                self.error = "Push timed out. Offline? It will retry on the next change."
+                return False
+            if p.returncode != 0:
+                self.error = "Sync paused: your Mac and GitHub both changed the same note. Fix it in a terminal or ask Claude."
+                return False
+        self.error = "Push kept failing. It will retry on the next change."
+        return False
