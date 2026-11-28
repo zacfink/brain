@@ -20,6 +20,7 @@ files, so any other agent that can read a folder can use them too; the stats and
 - **How Claude adapts to you:** habits Claude follows every session. Claude can *propose* a new one, and you switch each on or off. You can also brainstorm a habit in the app, and Claude talks it through with you next session. Past habits stay out of the way.
 - **⌘K capture:** type a thought, idea, to-do or person. Claude files it into the right note next session.
 - **Ideas board:** mark ideas done or dismiss them.
+- **Images, PDFs and a web clipper:** paste or drop an image or PDF into a note and it's saved in `attachments/` and shown inline (on the phone too); `![[image.png]]` works like Obsidian. The "Clip to Brain" bookmark in Settings saves any web page you're on as a note in `clips/`.
 - **Search and links:** ⌘K finds words inside every note, `[[note name]]` links between notes, and each note lists what links to it and what mentions it.
 - **Edit in place:** every note, person and project page opens in a side panel with a live markdown preview. ⌘S saves the file.
 - **Reopen anything:** copy the command to resume a past Claude Code chat, open a project in VS Code, or open its live site.

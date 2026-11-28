@@ -22,7 +22,10 @@ import socketserver
 import subprocess
 import sys
 import threading
+import base64
+import html.parser
 import urllib.parse
+import urllib.request
 import webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -722,6 +725,115 @@ def search_notes(q, limit=20):
     return [h for _, h in hits[:limit]]
 
 
+# ---------------------------------------------------------------- attachments + web clipper
+ASSET_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+               ".heic": "image/heic", ".pdf": "application/pdf"}
+
+
+def safe_asset(rel):
+    """Only image/PDF files inside ~/Notes/attachments/ (no dot-folders, no escaping it)."""
+    if not isinstance(rel, str) or os.path.splitext(rel)[1].lower() not in ASSET_TYPES:
+        return None
+    full = os.path.realpath(os.path.join(NOTES, rel))
+    root = os.path.realpath(os.path.join(NOTES, "attachments"))
+    return full if full.startswith(root + os.sep) and not any(p.startswith(".") for p in os.path.relpath(full, root).split(os.sep)) else None
+
+
+def act_attach(body):
+    """A pasted or dropped file: saved as attachments/YYYY-MM-DD-name.ext. Returns the markdown to insert,
+    with a path relative to the note so it also works in Obsidian and on GitHub."""
+    name = os.path.basename(str(body.get("name") or "image.png"))
+    stem, ext = os.path.splitext(name)
+    ext = ext.lower() if ext.lower() in ASSET_TYPES else ".png"
+    stem = re.sub(r"[^\w-]+", "-", stem).strip("-")[:60] or "image"
+    data = base64.b64decode(str(body.get("data") or ""))
+    if not data:
+        raise ValueError("empty file")
+    os.makedirs(os.path.join(NOTES, "attachments"), exist_ok=True)
+    rel = "attachments/%s-%s%s" % (datetime.date.today().isoformat(), stem, ext)
+    n = 1
+    while os.path.exists(os.path.join(NOTES, rel)):
+        n += 1
+        rel = "attachments/%s-%s-%d%s" % (datetime.date.today().isoformat(), stem, n, ext)
+    with open(os.path.join(NOTES, rel), "wb") as f:
+        f.write(data)
+    TOUCHED.add(rel)
+    note_dir = os.path.dirname(safe_rel(body.get("note")) or "x.md")
+    link = os.path.relpath(rel, note_dir or ".").replace(os.sep, "/")
+    return {"path": rel, "markdown": ("![%s](%s)" if ext != ".pdf" else "[%s](%s)") % (stem, link)}
+
+
+class Readable(html.parser.HTMLParser):
+    """Turns a web page into plain markdown: headings, paragraphs, list items and quotes from <article>/<main> if
+    there is one (else the body), skipping scripts, menus, headers, footers and sidebars."""
+    SKIP = {"script", "style", "noscript", "nav", "footer", "header", "aside", "form", "svg", "button", "iframe"}
+    BLOCK = {"p": "", "h1": "# ", "h2": "## ", "h3": "### ", "h4": "#### ", "li": "- ", "blockquote": "> ", "pre": ""}
+
+    def __init__(self):
+        super().__init__()
+        self.title, self.skip, self.cur, self.blocks, self.main_blocks, self.in_main, self.in_title = "", 0, None, [], [], 0, False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIP:
+            self.skip += 1
+        elif tag == "title":
+            self.in_title = True
+        elif tag in ("article", "main"):
+            self.in_main += 1
+        elif tag in self.BLOCK and not self.skip:
+            self.cur = [self.BLOCK[tag], ""]
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIP:
+            self.skip = max(0, self.skip - 1)
+        elif tag == "title":
+            self.in_title = False
+        elif tag in ("article", "main"):
+            self.in_main = max(0, self.in_main - 1)
+        elif tag in self.BLOCK and self.cur is not None:
+            text = " ".join(self.cur[1].split())
+            if len(text) > 1:
+                (self.main_blocks if self.in_main else self.blocks).append(self.cur[0] + text)
+            self.cur = None
+
+    def handle_data(self, data):
+        if self.in_title:
+            self.title += data
+        elif self.cur is not None and not self.skip:
+            self.cur[1] += data
+
+    def markdown(self):
+        return "\n\n".join(self.main_blocks if len(" ".join(self.main_blocks)) > 400 else self.main_blocks + self.blocks)
+
+
+def act_clip(body):
+    """Web clipper: fetch the page and save its readable text as clips/YYYY-MM-DD-title.md. If the page can't be
+    fetched (a login wall, offline), the clip keeps the title, link and whatever text was selected."""
+    url = str(body.get("url") or "")
+    if not re.match(r"^https?://", url):
+        raise ValueError("Only http(s) pages can be clipped.")
+    title, text, note = str(body.get("title") or "").strip(), "", ""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Brain web clipper)"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            raw = r.read(5_000_000).decode(r.headers.get_content_charset() or "utf-8", "replace")
+        page = Readable()
+        page.feed(raw)
+        title = title or " ".join(page.title.split())
+        text = page.markdown()
+    except Exception as e:  # noqa: BLE001  still save the link
+        note = "\n_Couldn't fetch the page (%s); saved the link and selection only._\n" % e.__class__.__name__
+    title = title or url
+    sel = " ".join(str(body.get("selection") or "").split())
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60] or "clip"
+    rel = "clips/%s-%s.md" % (datetime.date.today().isoformat(), slug)
+    fm = "---\ntitle: %s\nsource: %s\nclipped: %s\n---\n" % (json.dumps(title), url, datetime.datetime.now().strftime("%Y-%m-%d %H:%M"))
+    md_text = fm + "# %s\n\n%s\n%s" % (title, url, note) + ("\n> %s\n" % sel if sel else "") + ("\n" + text[:200_000] + "\n" if text else "")
+    write(rel, md_text)
+    rebuild_index()
+    return {"path": rel}
+
+
 def file_get(query):
     rel = safe_rel(query.get("path", [""])[0])
     if not rel:
@@ -777,9 +889,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def authed(self):
         return self.local_host() and secrets.compare_digest(self.headers.get("X-Brain-Token", ""), TOKEN)
 
-    def body(self):
+    def body(self, limit=2_000_000):
         n = int(self.headers.get("Content-Length") or 0)
-        if n > 2_000_000:
+        if n > limit:
             raise ValueError("too large")
         return json.loads(self.rfile.read(n) or b"{}")
 
@@ -794,6 +906,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if url.path in ("/theme.css", "/theme.js", "/tiles.css", "/tiles.js"):  # shared with the phone app
             with open(os.path.join(HERE, url.path[1:]), "rb") as f:
                 return self.send(200, f.read(), "text/css; charset=utf-8" if url.path.endswith("css") else "text/javascript; charset=utf-8")
+        if url.path == "/api/asset":  # <img> can't send the token header, so it comes as ?t= (same local-only check)
+            q = urllib.parse.parse_qs(url.query)
+            full = safe_asset(q.get("path", [""])[0])
+            if not secrets.compare_digest(q.get("t", [""])[0], TOKEN) or not full or not os.path.isfile(full):
+                return self.send(404, {"error": "not found"})
+            with open(full, "rb") as f:
+                return self.send(200, f.read(), ASSET_TYPES[os.path.splitext(full)[1].lower()])
         if not self.authed():
             return self.send(403, {"error": "forbidden"})
         try:
@@ -854,6 +973,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             if path == "/api/routines":  # slow (a claude call), so outside LOCK
                 return self.routines(self.body())
+            if path == "/api/clip":  # fetches a web page: outside LOCK, then commits like an edit
+                out = act_clip(self.body())
+                with LOCK:
+                    self.commit_touched("brain: clip")
+                return self.send(200, out)
+            if path == "/api/attach":
+                with LOCK:
+                    out = act_attach(self.body(limit=30_000_000))
+                    self.commit_touched("brain: attach")
+                return self.send(200, out)
             with LOCK:
                 if path == "/api/file":
                     code, out = file_put(self.body())

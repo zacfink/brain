@@ -114,6 +114,7 @@ button { cursor: pointer; }
 .types button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 textarea { width: 100%; min-height: 160px; background: var(--tile); border: 1px solid var(--line); border-radius: 14px; padding: 14px; font-size: 16px; resize: vertical; outline: none; }
 textarea:focus, input:focus { border-color: var(--accent); }
+img.att { max-width: 100%; border-radius: 10px; display: block; margin: 6px 0; }
 #rText { min-height: 70vh; font: 15px/1.5 ui-monospace, Menlo, monospace; }
 #sInput { flex: 1; min-width: 0; background: var(--tile); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 16px; outline: none; }
 .hits { list-style: none; margin: 0; padding: 0; }
@@ -1002,6 +1003,8 @@ $("mapOut").addEventListener("click", e => { const b = e.target.closest("[data-n
 /* ---------- note reader ---------- */
 function inline(s) {
   s = esc(s);
+  s = s.replace(/!\[\[([^\]|]+\.(?:png|jpe?g|gif|webp|heic|pdf))(?:\|[^\]]*)?\]\]/gi, (m, n) => ghMedia("attachments/" + n.trim(), n));
+  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, src) => /^https?:/.test(src) ? `<img src="${src}" alt="${alt}" loading="lazy">` : ghMedia(relPath(src.replace(/&amp;/g, "&")), alt));
   s = s.replace(/\[\[([^\]|#]+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (m, n, h, a) => `<a href="#" class="wiki" data-wiki="${n.trim()}">${a || n}</a>`);
   s = s.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[\s(])_([^_]+)_(?=[\s).,]|$)/g, "$1<i>$2</i>");
   s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, h) => /^https?:/.test(h.replace(/&amp;/g, "&"))
@@ -1054,6 +1057,14 @@ function renderDoc(text) {
     .map(([k, v]) => `<span><b>${esc(k)}</b> ${esc(v.replace(/^\[|\]$/g, ""))}</span>`).join("");
   return (chips ? `<div class="fm">${chips}</div>` : "") + md(body);
 }
+// Attachments live in the private notes repo, so <img> can't load them by URL: hydrate() fetches each with the key.
+const relPath = href => { const parts = readerPath.split("/").slice(0, -1); for (const seg of href.split("#")[0].split("/")) { if (seg === "..") parts.pop(); else if (seg && seg !== ".") parts.push(seg); } return parts.join("/"); };
+const ghMedia = (path, alt) => /\.pdf$/i.test(path) ? `<a href="#" data-pdf="${esc(path)}">📄 ${alt || path.split("/").pop()}</a>` : `<img class="att" data-gh="${esc(path)}" alt="${alt || ""}">`;
+async function hydrate(root) {
+  for (const img of root.querySelectorAll("img[data-gh]")) {
+    try { const r = await gh(img.dataset.gh); if (r.ok) img.src = URL.createObjectURL(await r.blob()); else img.alt = `(image not found: ${img.dataset.gh})`; } catch {}
+  }
+}
 let readerPath = "", reader = null;  // reader = { path, text, sha } of the open note
 const unb64 = c => new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\n/g, "")), ch => ch.charCodeAt(0)));
 async function openDoc(path) {
@@ -1064,7 +1075,7 @@ async function openDoc(path) {
     if (readerPath !== path) return;  // a note opened after this one wins
     if (!r.ok) { $("rBody").innerHTML = `<p class="empty">Couldn't load it (GitHub ${r.status}).</p>`; return; }
     const j = await r.json(); reader = { path, text: unb64(j.content || ""), sha: j.sha };
-    $("rBody").innerHTML = renderDoc(reader.text); $("rEdit").hidden = false;
+    $("rBody").innerHTML = renderDoc(reader.text); $("rEdit").hidden = false; hydrate($("rBody"));
     const idx = await searchIndex().catch(() => null);
     if (idx && readerPath === path) $("rBody").insertAdjacentHTML("beforeend", backlinksHtml(path, idx));
   } catch (e) { if (readerPath === path) $("rBody").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
@@ -1085,7 +1096,7 @@ $("rSave").onclick = async () => {
     if (r.status === 409 || r.status === 422) throw new Error("This note changed since you opened it. Copy your edit, then reopen the note.");
     if (!r.ok) throw new Error(`Couldn't save (GitHub ${r.status}).`);
     reader.sha = (await r.json()).content.sha; reader.text = text; idxCache = null;
-    $("rBody").innerHTML = renderDoc(text); editMode(false); toast("Saved");
+    $("rBody").innerHTML = renderDoc(text); hydrate($("rBody")); editMode(false); toast("Saved");
   } catch (e) { toast(e.message); }
   $("rSave").disabled = false;
 };
@@ -1229,7 +1240,7 @@ $("refresh").onclick = () => { reflow = true; refresh(true); };
 
 document.addEventListener("click", e => {
   const hd = e.target.closest("header[data-sec]"); if (hd) return fold(hd);
-  const t = e.target.closest("[data-nudge],[data-idea],[data-habit],[data-open],[data-link],[data-wiki],[data-expand],#allIdeas,#allSessions,#allIntern");
+  const t = e.target.closest("[data-nudge],[data-idea],[data-habit],[data-open],[data-link],[data-wiki],[data-pdf],[data-expand],#allIdeas,#allSessions,#allIntern");
   if (!t) return;
   if (t.dataset.nudge || t.dataset.idea || t.dataset.habit) tap();
   if (t.dataset.expand !== undefined) return t.classList.toggle("full");
@@ -1251,6 +1262,7 @@ document.addEventListener("click", e => {
     return setTimeout(() => act("habit", { id: h.id, status: on ? "on" : "off" }), calm() ? 0 : 280);
   }
   if (t.dataset.open) return openDoc(t.dataset.open);
+  if (t.dataset.pdf) { e.preventDefault(); const w = window.open("", "_blank"); return gh(t.dataset.pdf).then(r => r.blob()).then(b => { w.location = URL.createObjectURL(new Blob([b], { type: "application/pdf" })); }).catch(e2 => { w?.close(); toast(e2.message); }); }
   if (t.dataset.wiki) { e.preventDefault(); return searchIndex().then(idx => { const p = wikiTarget(t.dataset.wiki, idx); p ? openDoc(p) : toast(`No note called "${t.dataset.wiki}" yet.`); }).catch(e2 => toast(e2.message)); }
   if (t.dataset.link) { e.preventDefault(); const base = readerPath.split("/").slice(0, -1); const parts = [...base, ...t.dataset.link.split("#")[0].split("/")];
     const out = []; parts.forEach(p => p === ".." ? out.pop() : p && p !== "." && out.push(p)); if (/\.md$/.test(out.join("/"))) openDoc(out.join("/")); }
