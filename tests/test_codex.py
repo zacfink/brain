@@ -14,6 +14,9 @@ from agents import Agents  # noqa: E402
 
 class CodexTest(unittest.TestCase):
     def test_block_is_added_refreshed_and_leaves_the_rest_alone(self):
+        # session_start.NOTES is fixed at its first import, which may be another test module's notes
+        old, codex.session_start.NOTES = codex.session_start.NOTES, os.environ["BRAIN_NOTES"]
+        self.addCleanup(setattr, codex.session_start, "NOTES", old)
         path = os.path.join(tempfile.mkdtemp(), "AGENTS.md")
         with open(path, "w", encoding="utf-8") as f:
             f.write("# My own rules\nAlways use tabs.\n")

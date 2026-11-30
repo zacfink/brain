@@ -8,6 +8,7 @@ import tempfile
 import time
 import threading
 import unittest
+from unittest import mock
 os.environ["CODEX_HOME"] = tempfile.mkdtemp()  # never write the real ~/.codex/AGENTS.md from tests
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app"))
@@ -100,6 +101,13 @@ if __name__ == "__main__":
 
 
 class CustomTilesTest(unittest.TestCase):
+    def setUp(self):
+        # custom_tiles() skips refreshes under GitHub Actions (the phone's builder); these tests are about the Mac
+        p = mock.patch.dict(os.environ)
+        p.start()
+        self.addCleanup(p.stop)
+        os.environ.pop("GITHUB_ACTIONS", None)
+
     def test_each_md_in_tiles_is_a_tile_and_refresh_rewrites_it(self):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d)

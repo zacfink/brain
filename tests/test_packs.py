@@ -65,7 +65,7 @@ class PacksTest(unittest.TestCase):
         server.act_capture({"kind": "assignment", "text": "Lab 3"})  # not on yet: falls back to a note
         packs.turn_on(self.dir, "student")
         server.act_capture({"kind": "assignment", "text": "Lab 4 due Friday"})
-        inbox = open(os.path.join(self.dir, "inbox.md")).read()
+        inbox = open(os.path.join(self.dir, "inbox.md"), encoding="utf-8").read()
         self.assertIn("· note · Lab 3", inbox)
         self.assertIn("· assignment · Lab 4 due Friday", inbox)
         self.assertEqual(self.submitted, ["note", "assignment"])

@@ -53,10 +53,10 @@ def load_notes():
             if not fn.endswith(".md") or fn == "INDEX.md":
                 continue
             full = os.path.join(dirpath, fn)
-            rel = os.path.relpath(full, NOTES)
+            rel = os.path.relpath(full, NOTES).replace(os.sep, "/")  # "/" everywhere: paths go to the page and into [[links]]
             with open(full, encoding="utf-8", errors="replace") as f:
                 meta, body = parse_frontmatter(f.read())
-            top = rel.split(os.sep)[0] if os.sep in rel else ""
+            top = rel.split("/")[0] if "/" in rel else ""
             kind = {"sessions": "session", "projects": "project"}.get(top, "note")
             mtime = datetime.date.fromtimestamp(os.path.getmtime(full)).isoformat()
             docs.append({

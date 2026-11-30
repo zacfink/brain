@@ -27,7 +27,7 @@ class FolderViewTest(unittest.TestCase):
             "tiles/plain.md": "---\ntitle: Plain\n---\n- a · b\n",
         }
         for p, t in notes.items():
-            with open(os.path.join(self.dir, p), "w") as f:
+            with open(os.path.join(self.dir, p), "w", encoding="utf-8") as f:
                 f.write(t)
 
     def tearDown(self):
