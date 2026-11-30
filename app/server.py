@@ -13,6 +13,7 @@ import glob
 import http.server
 import json
 import os
+import posixpath
 from pathlib import Path
 import random
 import re
@@ -110,7 +111,7 @@ def safe_rel(rel):
     inner = os.path.relpath(full, os.path.realpath(NOTES))
     if any(part.startswith(".") for part in inner.split(os.sep)):
         return None
-    return inner
+    return inner.replace(os.sep, "/")  # the same "/" form build.load_notes() uses, so paths compare equal
 
 
 def rebuild_index():
@@ -711,7 +712,7 @@ def links_of(doc, docs):
     """Paths this note links to, through [[wikilinks]] or relative markdown links."""
     out = {wiki_target(m, docs) for m in WIKI.findall(doc["body"])}
     base = os.path.dirname(doc["path"])
-    out |= {os.path.normpath(os.path.join(base, h)) for h in MDLINK.findall(doc["body"]) if not h.startswith("http")}
+    out |= {posixpath.normpath(posixpath.join(base, h)) for h in MDLINK.findall(doc["body"]) if not h.startswith("http")}
     out.discard(None)
     return out
 

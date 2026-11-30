@@ -19,6 +19,7 @@ class Sync:
         self.last = 0.0
         self.error = None
         self.lock = threading.Lock()
+        self.push_lock = threading.Lock()  # one push at a time: a racing second push gets rejected and rebases mid-edit
 
     def enabled(self):
         return os.path.isdir(os.path.join(self.notes, "phone")) and os.path.isdir(os.path.join(self.notes, ".git"))
@@ -82,6 +83,10 @@ class Sync:
         return [l[3:].strip('"') for l in out.splitlines()]
 
     def push(self):
+        with self.push_lock:
+            return self._push()
+
+    def _push(self):
         # Network calls run outside the lock (a push only reads commits); only the rebase after a rejection holds it.
         for _ in range(3):
             try:
