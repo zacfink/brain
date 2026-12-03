@@ -496,8 +496,7 @@ body.front .bar { padding-inline: max(clamp(16px, 2.4vw, 28px), calc((100vw - 12
 .fp-tag { flex: none; font: 500 11px var(--mono); padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .fp-empty { color: var(--muted); margin-top: 18px; }
 .fp-rail .board { max-width: none; }
-/* the rail holds every tile: on wide screens it stays beside Today and scrolls inside itself, so the page ends where Today does */
-@media (min-width: 901px) { .fp-rail { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 4px; } }
+.fp-more { margin-top: 14px; } .fp-more[hidden] { display: none; }
 @media (max-width: 900px) { .fp-lead, .fp-cols { grid-template-columns: 1fr; gap: 24px; } }
 @media (prefers-reduced-motion: reduce) { .rib::before { animation: none; } .fp-next, .fp-check, .fp-item { transition: none; } }
 </style>
@@ -516,7 +515,7 @@ body.front .bar { padding-inline: max(clamp(16px, 2.4vw, 28px), calc((100vw - 12
   </div>
 </div>
 
-<section class="fp" id="fp" aria-label="Front page"><header class="fp-lead" id="fpLead"></header><div class="fp-cols"><div><h2 class="fp-h">Today and ahead<span id="fpCount"></span></h2><div id="fpToday"></div></div><div class="fp-rail" id="fpRail"></div></div></section>
+<section class="fp" id="fp" aria-label="Front page"><header class="fp-lead" id="fpLead"></header><div class="fp-cols"><div><h2 class="fp-h">Today and ahead<span id="fpCount"></span></h2><div id="fpToday"></div></div><div><div class="fp-rail" id="fpRail"></div><button class="pill fp-more" id="fpMore" hidden></button></div></div></section>
 <main class="board" id="board" aria-label="Today"></main>
 <div class="tscrim" id="tScrim"></div>
 <section class="page" id="page" role="dialog" aria-modal="true" aria-labelledby="pageTitle"><header><h2 id="pageTitle"></h2><span class="meta" id="pageMeta"></span><button class="pill sm" id="pageDone">Done</button></header><div class="bt-strip" id="pageStrip"></div><div class="ui" id="pageUi"></div></section>
@@ -917,7 +916,7 @@ function renderBoard(how) {
   const paint = () => {
     board.style.setProperty("--cols", cols);
     board.innerHTML = boardHtml = html;
-    BT.fit(board); drawMinis();
+    BT.fit(board); drawMinis(); clampRail();
   };
   // Any reflow glides (a refresh that reorders tiles too, not just his own moves), except mid-drag.
   if (moved && document.startViewTransition && !reduceMotion.matches && !board.querySelector(".bt.dragging")) document.startViewTransition(paint); else paint();
@@ -950,7 +949,21 @@ function renderFront() {
     return `${head}<div class="fp-item" data-nudge="${esc(m.id)}"><button class="fp-check" data-nact="done" aria-label="Done: ${esc(m.title)}"></button><div class="fp-t"><b>${esc(m.title)}</b>${m.why ? `<p>${esc(m.why)}</p>` : ""}
       <div class="fp-acts"><button class="pill sm" data-nact="snooze" data-days="1">Tomorrow</button><button class="pill sm" data-nact="snooze" data-days="7">Next week</button><button class="pill sm" data-nact="no">Not doing this</button>${/\.md$/.test(m.source || "") ? `<button class="pill sm" data-open="${esc(m.source)}">Why?</button>` : ""}</div></div></div>`;
   }).join("") || `<p class="fp-empty">A clear runway. Nothing to do and nothing coming up.</p>`;
+  if (typeof clampRail === "function") requestAnimationFrame(clampRail);
 }
+// The rail shows only the tiles that fit beside Today (wide screens); "More tiles" shows the rest.
+var railOpen = false;
+function clampRail() {
+  const more = $("fpMore"); if (!more) return;
+  const tiles = [...board.querySelectorAll(".bt")]; tiles.forEach(t => t.hidden = false);
+  if (layout !== "front" || innerWidth <= 900 || railOpen) { more.hidden = !railOpen || layout !== "front"; more.textContent = "Fewer tiles ↑"; return; }
+  const lim = Math.max($("fpToday").parentElement.offsetHeight, 600), top = board.getBoundingClientRect().top;
+  const off = tiles.filter(t => t.getBoundingClientRect().bottom - top > lim);
+  if (off.length === tiles.length && off.length) off.shift();  // always keep at least one
+  off.forEach(t => t.hidden = true);
+  more.hidden = !off.length; more.textContent = `More tiles (${off.length}) ↓`;
+}
+$("fpMore").addEventListener("click", () => { railOpen = !railOpen; clampRail(); });
 $("fpLead").addEventListener("click", e => { const b = e.target.closest(".fp-next"); if (b) openTile(b.dataset.k, b); });
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (board.clientWidth !== boardW) renderBoard("resize"); }, 150); });
 document.addEventListener("brain-theme", () => renderBoard("resize"));
