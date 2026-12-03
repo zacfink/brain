@@ -31,12 +31,16 @@ class Sync:
         """Returns True if it pulled cleanly (or had nothing to do)."""
         if not self.enabled() or time.time() - self.last < gap:
             return True
-        self.last = time.time()
         try:
-            self._git("fetch", "--quiet")  # the slow, network part, outside the lock so saves don't wait on it
+            f = self._git("fetch", "--quiet")  # the slow, network part, outside the lock so saves don't wait on it
         except subprocess.TimeoutExpired:
             self.error = "Pull timed out. Offline?"
             return False
+        if f.returncode != 0:
+            msg = (f.stderr or f.stdout).strip().splitlines()
+            self.error = "Pull failed: " + (msg[-1] if msg else "offline?")
+            return False
+        self.last = time.time()
         with self.lock:
             try:
                 p = self._git("rebase", "--autostash", "--quiet", "@{u}")

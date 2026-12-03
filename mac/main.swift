@@ -9,10 +9,9 @@ let brainBin = (try? String(contentsOf: Bundle.main.url(forResource: "brain-path
     .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 let url = URL(string: "http://127.0.0.1:\(ProcessInfo.processInfo.environment["BRAIN_PORT"] ?? "4747")/")!
 
-// Runs at page start: mark the native shell (app/theme.css styles html.native) and default new installs to Glass.
+// Runs at page start: mark the native shell (app/theme.css styles html.native) so the desktop app matches the local website's theme.
 let boot = """
 document.documentElement.classList.add('native');
-try { if (!localStorage.getItem('brain.theme')) localStorage.setItem('brain.theme', 'glass/auto'); } catch (e) {}
 """
 
 // The page runs under the hidden title bar, so the web view would swallow every click up there. This strip, the height
