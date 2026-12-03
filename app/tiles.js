@@ -127,7 +127,7 @@ function items(S, o) {
   // Custom tiles: one per tiles/*.md, opened as that note
   // the big number is the tile's own `count:` when it sets one (a price, a temperature), else how many rows it has, else nothing
   (S.tiles || []).forEach(t => mk("t:" + t.slug, t.title, ICONS[t.icon] ? t.icon : "doc", 20, { count: t.count || t.rows.length || "", path: t.path,
-    why: `${t.rows.length} item${t.rows.length === 1 ? "" : "s"}`, summary: t.summary || (t.rows[0] ? t.rows[0][0] : "Nothing yet."), rows: t.rows, body: t.body || "", view: t.view || null, spot: t.rows[0] || null }));
+    why: `${t.rows.length} item${t.rows.length === 1 ? "" : "s"}`, summary: t.summary || (t.rows.length ? `${t.rows.length} item${t.rows.length === 1 ? "" : "s"}` : "Nothing yet."), rows: t.rows, body: t.body || "", view: t.view || null, spot: t.rows[0] || null }));
 
   // Cover last: it scores 90 when nothing else is due
   const n = S.now || {}, proj = (S.projects || []).find(p => p.slug === n.project);
@@ -322,7 +322,9 @@ function renderPart(it, role, box, o) {
   }
   if (role === "list") {
     const fit = Math.max(1, Math.floor((box.h - 14) / 31)), show = it.rows.length > fit ? fit - 1 : fit;
-    return it.rows.slice(0, 30).map((r, i) => rowHtml(r, i >= show)).join("") + allBtn(it, it.rows.length > show);
+    const rows = it.spot ? it.rows.filter(r => r[0] !== it.spot[0]) : it.rows;  // the spotlight card above already shows that one
+    const fit2 = rows.length > fit ? fit - 1 : fit;
+    return rows.slice(0, 30).map((r, i) => rowHtml(r, i >= fit2)).join("") + allBtn(it, rows.length > fit2);
   }
   if (role === "map") return `${head}<div class="bt-map"><canvas class="bt-mini" data-mini></canvas>${it.legend ? `<div class="bt-legend">${it.legend.map((l, i) => `<div><i style="background:var(${LEGEND[i % LEGEND.length]})"></i><em>${esc(l[0])}</em><span>${esc(l[1])}</span></div>`).join("")}<small>${esc(it.why)}</small></div>` : ""}</div>`;
   if (it.days) return `${head}<div class="bt-big">${esc(it.count)}</div><div class="bt-dots">${it.days.map(d => `<i class="${d ? "on" : ""}"></i>`).join("")}</div><div class="bt-one">${esc(it.summary)}</div>`;
