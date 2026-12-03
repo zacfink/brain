@@ -14,10 +14,10 @@
   const LEGACY = { dark: "classic/dark", light: "classic/light", soft: "classic/softlight" };
   const sysLight = matchMedia("(prefers-color-scheme: light)");
 
-  // "riso/auto" -> { family: "riso", mode: "auto", id: "riso-paper", tone: "light" }. Anything unknown -> classic/auto.
+  // "riso/auto" -> { family: "riso", mode: "auto", id: "riso-paper", tone: "light" }. Anything unknown (or never set) -> brain/auto, Brain's own orange.
   function resolve(choice) {
     let [family, mode] = String(LEGACY[choice] || choice || "").split("/");
-    const f = FAMILIES[family] || FAMILIES[(family = "classic")];
+    const f = FAMILIES[family] || FAMILIES[(family = "brain")];
     if (mode === "auto" ? !f.auto : !f.modes[mode]) mode = f.auto ? "auto" : Object.keys(f.modes)[0];
     const m = mode === "auto" ? f.auto[sysLight.matches ? 0 : 1] : mode;
     return { family, mode, id: family + "-" + m, tone: DARK.has(m) ? "dark" : "light" };

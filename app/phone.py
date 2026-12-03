@@ -99,6 +99,7 @@ def main():
     state["answers"] = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else []
     state["built"] = datetime.datetime.now().isoformat(timespec="seconds")
     state["applied"], state["failed"] = applied, failed
+    os.makedirs(os.path.join(NOTES, "phone"), exist_ok=True)  # a fresh notes repo has no phone/ yet
     with open(os.path.join(NOTES, "phone", "state.json"), "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
     # Every note's text, for search, [[links]] and "Linked from" on the phone (fetched only when it needs them).
