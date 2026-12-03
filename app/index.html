@@ -496,6 +496,8 @@ body.front .bar { padding-inline: max(clamp(16px, 2.4vw, 28px), calc((100vw - 12
 .fp-tag { flex: none; font: 500 11px var(--mono); padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .fp-empty { color: var(--muted); margin-top: 18px; }
 .fp-rail .board { max-width: none; }
+/* the rail holds every tile: on wide screens it stays beside Today and scrolls inside itself, so the page ends where Today does */
+@media (min-width: 901px) { .fp-rail { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 4px; } }
 @media (max-width: 900px) { .fp-lead, .fp-cols { grid-template-columns: 1fr; gap: 24px; } }
 @media (prefers-reduced-motion: reduce) { .rib::before { animation: none; } .fp-next, .fp-check, .fp-item { transition: none; } }
 </style>
