@@ -120,6 +120,7 @@ def sync_school_assessments(notes, today):
     if "## Dated assessments" not in assessment_map:
         return False
 
+    DROPPED = ("CISC 457", "ARIN 101")  # dropped courses (CISC 457 Oct 29, ARIN 101 Nov 17): never list their dates
     heading = re.search(r"Fall\s+(20\d{2})", assessment_map)
     year = int(heading.group(1)) if heading else int(today[:4])
     months = {"sep": 9, "sept": 9, "oct": 10, "nov": 11, "dec": 12}
@@ -137,6 +138,8 @@ def sync_school_assessments(notes, today):
         if len(cells) < 4:
             continue
         date_cell, course, item, weight = [re.sub(r"\*\*|`", "", c).strip() for c in cells[:4]]
+        if course in DROPPED:
+            continue
         match = re.search(r"\b(Sept?|Oct|Nov|Dec)\s+(\d{1,2})(?:\s*[–-]\s*(\d{1,2}))?", date_cell)
         if not match:
             continue
@@ -171,7 +174,7 @@ def sync_school_assessments(notes, today):
         if not line.startswith("- "):
             kept.append(line)
             continue
-        if "CISC 457" in line:
+        if any(c in line for c in DROPPED):
             continue
         dated = re.match(r"- \d{4}-\d{2}-\d{2}(?: \d{1,2}:\d{2})? · (.*)", line)
         if dated:
