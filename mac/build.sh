@@ -8,8 +8,8 @@ swiftc -O "$HERE/main.swift" -o "$C/MacOS/Brain"
 echo "$BRAIN/bin/brain" > "$C/Resources/brain-path"
 ICON="$(mktemp -d)/Brain.iconset"; mkdir -p "$ICON"
 for s in 16 32 128 256 512; do
-  sips -z $s $s "$BRAIN/mobile/icon-512.png" --out "$ICON/icon_${s}x${s}.png" >/dev/null
-  sips -z $((s*2)) $((s*2)) "$BRAIN/mobile/icon-512.png" --out "$ICON/icon_${s}x${s}@2x.png" >/dev/null
+  sips -z $s $s "$BRAIN/mac/icon-mac.png" --out "$ICON/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s*2)) $((s*2)) "$BRAIN/mac/icon-mac.png" --out "$ICON/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICON" -o "$C/Resources/Brain.icns"
 cat > "$C/Info.plist" <<PLIST
