@@ -446,7 +446,42 @@ async function extras(root) {
 function watchExtras(...els) {
   for (const el of els) if (el) new MutationObserver(() => { clearTimeout(el._x); el._x = setTimeout(() => extras(el), 120); }).observe(el, { childList: true, subtree: true });
 }
-const API = { extras, watchExtras, moveTo, previewPositions, colsFor, nextUp, countdown, fit, strip, items, templates, solve, outline, renderPart, renderBlock, esc, ICONS, ROW, GAP };
+/* ---------- sections (specs/brain-adaptive-sections.md): same rule as the Swift app's Sections.swift ----------
+   Today and Toolbox always show; every other section comes from a pack that's on and only shows when it has tiles.
+   Icons are Lucide paths (the Swift app uses the matching SF Symbol). */
+const SECTIONS = [
+  { key: "today", title: "Today", icon: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' },
+  { key: "school", title: "School", pack: "student", icon: '<path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>' },
+  { key: "career", title: "Career", pack: "job-seeker", icon: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2"/>' },
+  { key: "build", title: "Build", pack: "builder", icon: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>' },
+  { key: "create", title: "Create", pack: "creator", icon: '<path d="M12 19l7-7 3 3-7 7zM18 13l-1.5-7.5L2 2l3.5 14.5L13 18z"/>' },
+  { key: "research", title: "Research", pack: "researcher", icon: '<path d="M9 3h6M10 3v6L4 20h16L14 9V3"/>' },
+  { key: "team", title: "Team", pack: "manager", icon: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M16 11a3 3 0 100-6M21 20c0-2-1.5-4-4-4.6"/>' },
+  { key: "toolbox", title: "Toolbox", icon: '<path d="M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>' },
+  { key: "life", title: "Life", pack: "journal", icon: '<path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 000-7.8z"/>' },
+];
+// Where a tile goes when it doesn't say (custom tiles can set `section:` in frontmatter).
+const HOMES = { cover: "today", next: "today", nudges: "today", people: "today", inbox: "today", decisions: "today", "t:waiting": "today",
+  intern: "career", "t:applications": "career", "t:interviews": "career", "t:people-board": "career",
+  "t:courses": "school", "t:deadlines": "school",
+  projects: "build", ideas: "build", agents: "build", map: "build", "t:bugs": "build", "t:projects-table": "build",
+  routines: "toolbox", streak: "toolbox", habits: "toolbox", knows: "toolbox", "t:what-i-have": "toolbox", "t:models": "toolbox", "t:bets": "toolbox", "t:routine-runs": "toolbox",
+  "t:music": "life", "t:room-temp": "life", "t:day-trading": "life", "t:paper-trading": "life" };
+const homeOf = (it, S) => { const t = it.key.startsWith("t:") && (S.tiles || []).find(x => "t:" + x.slug === it.key); return (t && t.section) || HOMES[it.key] || "toolbox"; };
+function sections(S, its) {
+  const on = new Set((S.packs && S.packs.on) || []), have = new Set(its.map(i => homeOf(i, S)));
+  const shown = SECTIONS.filter(s => {
+    if (s.key === "today" || s.key === "toolbox") return true;
+    if (s.key === "career") return on.has("job-seeker") && !on.has("student");  // a student's career folds into School
+    if (s.key === "life") return on.has("journal") || have.has("life");
+    return on.has(s.pack) && have.has(s.key);
+  }).map(s => s.key);
+  // each tile lands in a shown section: career → school for students, anything else unshown → toolbox
+  const where = it => { const h = homeOf(it, S); return shown.includes(h) ? h : h === "career" && shown.includes("school") ? "school" : "toolbox"; };
+  return { list: SECTIONS.filter(s => shown.includes(s.key)), where };
+}
+
+const API = { SECTIONS, sections, extras, watchExtras, moveTo, previewPositions, colsFor, nextUp, countdown, fit, strip, items, templates, solve, outline, renderPart, renderBlock, esc, ICONS, ROW, GAP };
 if (typeof window !== "undefined") window.BrainTiles = API;
 if (typeof module !== "undefined" && module.exports) module.exports = API;
 })();

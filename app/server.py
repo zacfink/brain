@@ -287,7 +287,7 @@ def custom_tiles():
         if view:
             rows = [[i["title"], i["fields"].get(view["columns"][0], "") if view["columns"] else ""] for i in view["items"]]
         out.append({"view": view, "slug": os.path.basename(path)[:-3], "path": rel, "title": meta.get("title") or os.path.basename(path)[:-3],
-                    "icon": meta.get("icon", "doc"), "summary": note or meta.get("summary", ""), "count": meta.get("count", ""), "rows": rows,
+                    "icon": meta.get("icon", "doc"), "section": meta.get("section", ""), "summary": note or meta.get("summary", ""), "count": meta.get("count", ""), "rows": rows,
                     "body": body[:20000]})  # the phone shows the note as the tile's page
     return out
 

@@ -202,3 +202,18 @@ test("automatic order learns from opens and keeps pins", () => {
   const saved = T.items({ ...state, layout: [last], usage: { [base[0]]: 9 } }, { today }).map(i => i.key);
   assert.equal(saved[0], last, "a saved order still wins over learning");
 });
+
+test("sections follow the packs that are on, same rule as the Swift app", () => {
+  const tiles = [{ slug: "music", title: "Music", rows: [] }, { slug: "applications", title: "Applications", rows: [] }, { slug: "x", title: "X", section: "life", rows: [] }];
+  const zac = { ...state, tiles, packs: { on: ["student", "job-seeker", "builder"] } };
+  const its = T.items(zac, { today, all: true }), s = T.sections(zac, its);
+  assert.deepEqual(s.list.map(x => x.key), ["today", "build", "toolbox", "life"], "no courses/deadlines tiles here, so no School");
+  assert.equal(s.where(its.find(i => i.key === "t:music")), "life");
+  assert.equal(s.where(its.find(i => i.key === "t:x")), "life", "frontmatter section wins");
+  assert.equal(s.where(its.find(i => i.key === "intern")), "toolbox", "career with no School shown goes to Toolbox");
+  const withSchool = { ...zac, tiles: [...tiles, { slug: "courses", title: "Courses", rows: [] }] }, its2 = T.items(withSchool, { today, all: true }), s2 = T.sections(withSchool, its2);
+  assert.ok(s2.list.some(x => x.key === "school"));
+  assert.equal(s2.where(its2.find(i => i.key === "t:applications")), "school", "a student's career folds into School");
+  const seeker = { ...state, tiles: [], packs: { on: ["job-seeker"] } }, s3 = T.sections(seeker, T.items(seeker, { today, all: true }));
+  assert.deepEqual(s3.list.map(x => x.key), ["today", "career", "toolbox"]);
+});
