@@ -1858,8 +1858,13 @@ $("pInput").addEventListener("input", () => { sel = -1; lastFull = ""; hintFor()
 $("pResults").addEventListener("click", e => {
   const r = e.target.closest(".res"); if (!r) return;
   if (r.dataset.sug) return openPalette("routine", S.routines.suggestions[+r.dataset.sug].text);
-  closePalette(); openAny(results[+r.dataset.k].path);
+  closePalette(); openHit(results[+r.dataset.k]);
 });
+// Opening an inside-the-notes hit teaches brain find that this note answers this question (server ignores short queries).
+function openHit(r) {
+  if (r.snippet) api("/api/find-won", { q: $("pInput").value.trim(), path: r.path }).catch(() => {});
+  return openAny(r.path);
+}
 $("kinds").addEventListener("click", e => { const b = e.target.closest(".kind"); if (b) openPalette(b.dataset.kind, $("pInput").value); });
 $("pScrim").onclick = closePalette;
 $("pInput").addEventListener("keydown", async e => {
@@ -1868,7 +1873,7 @@ $("pInput").addEventListener("keydown", async e => {
   else if (e.key === "Tab") { e.preventDefault(); const ks = kinds().map(x => x[0]); openPalette(ks[(ks.indexOf(kind) + (e.shiftKey ? ks.length - 1 : 1)) % ks.length], $("pInput").value); }
   else if (e.key === "Enter") {
     e.preventDefault();
-    if (!e.shiftKey && pick0 >= 0 && results[pick0]) { closePalette(); return openAny(results[pick0].path); }
+    if (!e.shiftKey && pick0 >= 0 && results[pick0]) { const r = results[pick0]; closePalette(); return openHit(r); }
     const text = $("pInput").value.trim(); if (!text) return;
     const g = hintFor();
     try { await api("/api/capture", { kind: g ? g.key : kind, text }); closePalette(); celebrate($("openPalette"), 14); toast(kind === "routine" ? "Setting it up, paused. The agents chip shows when it's done." : pick(CAPTURE)); load(); }

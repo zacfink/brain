@@ -754,6 +754,8 @@ def search_notes(q, limit=20):
     if len(words) >= 3 or len(hits) < 5:  # a question, or few exact hits: notes that match by meaning go first (brain find)
         try:
             import find
+            if not find.ready():  # this notes folder was never indexed (e.g. tests): exact search only
+                raise LookupError
             near = [{"path": p, "title": t, "snippet": "answered this before" if w == "memory" else "matches by meaning"}
                     for p, t, _, w in find.find(q, 5) if w != "words"]
             seen = {h["path"] for h in near}
@@ -1071,6 +1073,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                   "/api/pack": act_pack}
         path = urllib.parse.urlparse(self.path).path
         try:
+            if path == "/api/find-won":  # a search hit was opened: brain find remembers it for similar questions, no commit
+                b = self.body()
+                try:
+                    import find
+                    if find.real_question(str(b.get("q", ""))) and str(b.get("path", "")).endswith(".md"):
+                        find.won(str(b["q"])[:500], str(b["path"]), "brain-search")
+                except Exception:
+                    pass
+                return self.send(200, {"ok": True})
             if path == "/api/usage":  # a tile was opened: count it, no commit
                 act_usage(self.body())
                 return self.send(200, {"ok": True})
