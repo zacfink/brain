@@ -6,12 +6,14 @@
     brain find --won "q" path/to/note.md     remember that this note answered q (tried first next time a similar q comes)
     brain find --index                      embed new/changed notes now
     brain find --seen                       Claude PostToolUse hook (Read/Edit): a note opened for the question = a win
+    brain find --scan [--backfill]          log wins from Codex + Antigravity logs (--backfill: past Claude sessions too)
     brain find --hook                       Claude UserPromptSubmit hook: first prompt of a session only, prints likely notes
 
 Meaning = a local embedding model (Ollama `qwen3-embedding:0.6b`, ~20 ms per question, nothing leaves the Mac) plus a
 little word matching (BM25). No Ollama? Falls back to word matching alone. Vectors and memory live in
 ~/.cache/brain-find/ (re-embedded only when a note changes). Bench: ~/Notes/explainers/real-bench/.
 """
+import glob
 import hashlib
 import json
 import math
@@ -145,10 +147,10 @@ def find(q, n=5, fresh=True):
     return hits[:n]
 
 
-def won(q, path, source="manual"):
+def won(q, path, source="manual", first=None):
     os.makedirs(CACHE, exist_ok=True)
     with open(os.path.join(CACHE, "wins.jsonl"), "a") as f:  # every win, kept: future training data (explainers/train)
-        f.write(json.dumps({"ts": int(time.time()), "q": q, "path": path, "source": source}) + "\n")
+        f.write(json.dumps({"ts": int(time.time()), "q": q, "path": path, "source": source, "first": first}) + "\n")
     mem = load(per_root("memory.json"), [])
     m = next((m for m in mem if m["q"] == q), None)
     if not m:
@@ -170,7 +172,9 @@ def hook():
         data = json.load(sys.stdin)
         q, sid = (data.get("prompt") or "").split("\n\n(brain find:")[0].strip(), data.get("session_id") or ""
         if sid:
-            save("prompt-%s.json" % re.sub(r"[^\w-]", "", sid)[:80], {"q": q if real_question(q) else "", "logged": []})
+            seen = load("hook-seen.json", [])
+            save("prompt-%s.json" % re.sub(r"[^\w-]", "", sid)[:80],
+                 {"q": q if real_question(q) else "", "logged": [], "first": sid not in seen})
         seen = load("hook-seen.json", [])
         if os.environ.get("BRAIN_FIND_NOHOOK") or not q or sid in seen or not real_question(q):  # Scout adds its own notes
             return
@@ -185,18 +189,152 @@ def hook():
         pass
 
 
-ALWAYS_READ = {"INDEX.md", "now.md", "nudges.md", "waiting.md", "inbox.md", "claude/habits.md", "models.md"}
+ALWAYS_READ = {"INDEX.md", "README.md", "now.md", "nudges.md", "waiting.md", "inbox.md", "claude/habits.md", "models.md"}
+
+
+def note_rel(path, cwd=None):
+    """'deadlines/x.md' if path is a note worth counting as a win (absolute, ~, or relative to cwd), else ''."""
+    path = os.path.expanduser(path.strip("'\"`"))
+    if not os.path.isabs(path):
+        if not cwd:
+            return ""
+        path = os.path.join(cwd, path)
+    path, root = os.path.realpath(path), os.path.realpath(build.NOTES) + os.sep
+    rel = path[len(root):] if path.startswith(root) else ""
+    ok = rel.endswith(".md") and rel not in ALWAYS_READ and rel.split("/")[0] not in SKIP_TOP | build.SKIP_DIRS
+    return rel if ok and os.path.exists(path) else ""
+
+
+NOTE_PATH = re.compile(r"(?:~|/Users/[^/\s]+)/Notes/[\w./ -]*?\.md|(?<![\w/~.-])[\w-][\w./-]*\.md")
+
+
+def scan_turns(turns, source, start=0):
+    """turns: [(question, [(text, cwd), ...tool steps in order])]. First 2 notes touched per real question = wins."""
+    n, first = 0, start == 0  # first: the session's opening question (stands on its own; follow-ups need context)
+    for q, steps in turns:
+        q = q.strip()[:500]
+        if not real_question(q) or q.startswith(("<", "#", "[", "Caveat:", "You ", "You're ")) or len(q) >= 500:
+            continue  # program-written prompts (Roundtable seats, README writers, injected context) aren't Zac's questions
+        if "(brain find:" in q:
+            q = q.split("(brain find:")[0].strip()
+        got = []
+        for text, cwd in steps:
+            for m in NOTE_PATH.findall(text):
+                rel = note_rel(m, cwd)
+                if rel and rel not in got:
+                    got.append(rel)
+                    break  # first note per step: later ones are usually inside its output
+            if len(got) >= 2:
+                break
+        for rel in got:
+            won(q, rel, source, first)
+            n += 1
+        first = False
+    return n
+
+
+def codex_turns(path, start):
+    turns, cwd, lines = [], None, open(path, encoding="utf-8", errors="replace").read().splitlines()
+    for line in lines[start:]:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        p = d.get("payload") or {}
+        cwd = p.get("cwd") or cwd
+        if p.get("type") == "message" and p.get("role") == "user":
+            text = " ".join(c.get("text", "") for c in p.get("content") or [] if isinstance(c, dict))
+            turns.append([text, []])
+        elif p.get("type") in ("function_call", "custom_tool_call", "local_shell_call") and turns:
+            turns[-1][1].append((json.dumps(p.get("arguments") or p.get("input") or p.get("action") or ""), cwd))
+    return turns, len(lines)
+
+
+def agy_turns(db, start, prompts):
+    import sqlite3
+    turns, last = [], start
+    con = sqlite3.connect("file:%s?mode=ro" % db, uri=True)
+    try:
+        for idx, kind, blob in con.execute("select idx, step_type, step_payload from steps where idx >= ? order by idx", (start,)):
+            text, last = (blob or b"").decode("utf-8", "replace"), idx + 1
+            if kind == 14:  # a user message; its text is in history.jsonl
+                q = next((q for q in prompts if q[:40] and q[:40] in text), None)
+                if q and not (turns and turns[-1][0] == q):
+                    turns.append([q, []])
+            elif turns:
+                turns[-1][1].append((text, None))
+    finally:
+        con.close()
+    return turns, last
+
+
+def claude_turns(path, start):
+    turns, lines = [], open(path, encoding="utf-8", errors="replace").read().splitlines()
+    for line in lines[start:]:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        c = (d.get("message") or {}).get("content")
+        if d.get("type") == "user" and not d.get("isMeta"):
+            if isinstance(c, list) and not any(b.get("type") == "tool_result" for b in c if isinstance(b, dict)):
+                c = " ".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+            if isinstance(c, str) and c.strip():
+                turns.append([c, []])
+        elif d.get("type") == "assistant" and isinstance(c, list) and turns:
+            for b in c:
+                if b.get("type") == "tool_use" and b.get("name") in ("Read", "Edit", "MultiEdit"):
+                    turns[-1][1].append(((b.get("input") or {}).get("file_path", ""), None))
+                elif b.get("type") == "tool_use" and b.get("name") == "Bash":  # cat/sed/grep on notes count too
+                    turns[-1][1].append(((b.get("input") or {}).get("command", ""), d.get("cwd")))
+    return turns, len(lines)
+
+
+def scan(backfill_claude=False):
+    """Log wins from Codex and Antigravity (Gemini) session logs, picking up where the last scan stopped.
+    backfill_claude: also read past Claude Code transcripts once (live Claude wins come from the --seen hook)."""
+    state, total = load("scan.json", {}), {}
+    sources = [("codex", sorted(glob.glob(os.path.expanduser("~/.codex/sessions/*/*/*/rollout-*.jsonl"))), codex_turns)]
+    agy = os.path.expanduser("~/.gemini/antigravity-cli")
+    try:
+        hist = [json.loads(l) for l in open(os.path.join(agy, "history.jsonl"), encoding="utf-8")]
+    except (OSError, ValueError):
+        hist = []
+    by_conv = {}
+    for h in hist:
+        if h.get("conversationId") and h.get("type") != "slash_command":
+            by_conv.setdefault(h["conversationId"], []).append(h.get("display", ""))
+    sources.append(("gemini", sorted(glob.glob(os.path.join(agy, "conversations", "*.db"))),
+                    lambda f, st: agy_turns(f, st, by_conv.get(os.path.basename(f)[:-3], []))))
+    if backfill_claude:
+        sources.append(("claude-history", sorted(glob.glob(os.path.expanduser("~/.claude/projects/*/*.jsonl"))), claude_turns))
+    for source, files, reader in sources:
+        for f in files:
+            key, mtime = source + ":" + f, os.path.getmtime(f)
+            old = state.get(key, {})
+            if old.get("mtime") == mtime:
+                continue
+            try:
+                turns, upto = reader(f, old.get("upto", 0))
+            except Exception:
+                continue
+            total[source] = total.get(source, 0) + scan_turns(turns, source, old.get("upto", 0))
+            state[key] = {"mtime": mtime, "upto": upto}
+    save("scan.json", state)
+    return total
 
 
 def seen():
-    """PostToolUse (Read/Edit): a note opened while answering the session's last real question = a win for it.
+    """PostToolUse (Read/Edit/Bash): a note opened while answering the session's last real question = a win for it.
     At most 2 per question; skips notes read every session. Logs in the background, never blocks."""
     try:
         data = json.load(sys.stdin)
-        path = os.path.realpath(os.path.expanduser((data.get("tool_input") or {}).get("file_path") or ""))
-        root = os.path.realpath(build.NOTES) + os.sep
-        rel = path[len(root):] if path.startswith(root) else ""
-        if not rel.endswith(".md") or rel in ALWAYS_READ or rel.split("/")[0] in SKIP_TOP | build.SKIP_DIRS:
+        ti = data.get("tool_input") or {}
+        if "command" in ti:  # Bash: first note the command names (cat/sed/head on a note)
+            rel = next((r for r in (note_rel(m, data.get("cwd")) for m in NOTE_PATH.findall(ti["command"])) if r), "")
+        else:
+            rel = note_rel(ti.get("file_path") or "")
+        if not rel:
             return
         name = "prompt-%s.json" % re.sub(r"[^\w-]", "", data.get("session_id") or "")[:80]
         st = load(name, {})
@@ -204,7 +342,7 @@ def seen():
             return
         st["logged"].append(rel)
         save(name, st)
-        won(st["q"], rel, "claude")
+        won(st["q"], rel, "claude", st.get("first"))
     except Exception:
         pass
 
@@ -214,8 +352,13 @@ def main(argv):
         return hook()
     if argv[:1] == ["--seen"]:
         return seen()
-    if argv[:1] == ["--index"]:
-        return 0 if vectors(notes()) is not None else 1
+    if argv[:1] == ["--index"]:  # the Claude hook runs this in the background: embed changed notes, then scan logs
+        ok = vectors(notes()) is not None
+        ok and scan()
+        return 0 if ok else 1
+    if argv[:1] == ["--scan"]:
+        print(json.dumps(scan(backfill_claude="--backfill" in argv)))
+        return 0
     if argv[:1] == ["--won"] and len(argv) == 3:
         return won(argv[1], argv[2])
     as_json = "--json" in argv

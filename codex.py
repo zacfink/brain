@@ -33,7 +33,7 @@ def block():
         "File inbox captures into the right note and remove them from `inbox.md`. Add to `nudges.md` only when it clearly",
         "helps, and never re-add one marked `no`. After real work, write a session note (`.brain/session-template.md`),",
         "update the project page and `now.md`, then run `%s %s/.brain/build.py`." % ("py" if os.name == "nt" else "python3", notes),
-        'To find the note for a question, run `brain find "question"` (by meaning, local); when a note was the right one, run `brain find --won "question" <path>` so it comes first next time.',
+        'To find the note for a question, run `brain find "question"` (by meaning, local) (notes you open are logged automatically so it learns).',
         "",
         "Current state (refreshed automatically):",
         "```",
