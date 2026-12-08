@@ -4,6 +4,7 @@
 #   brain stop      stop it
 #   brain restart   restart (after editing the app)
 #   brain log       show the server log
+#   brain find "q"  notes most likely to answer q (by meaning, remembers what worked; see find.py)
 # Env: BRAIN_NOTES (notes folder, default: parent of the brain folder), BRAIN_PORT (default 4747),
 #      BRAIN_NO_BROWSER=1 (start without opening a browser; the Mac app uses it)
 set -euo pipefail
@@ -46,6 +47,7 @@ case "${1:-}" in
   stop) stop ;;
   restart) stop; start ;;
   log) cat "$LOG" ;;
+  find) shift; exec /usr/bin/env python3 "$BRAIN/find.py" "$@" ;;
   "") start ;;
-  *) sed -n '2,7p' "$SELF"; exit 1 ;;
+  *) sed -n '2,8p' "$SELF"; exit 1 ;;
 esac

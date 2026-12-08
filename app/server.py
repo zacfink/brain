@@ -750,7 +750,17 @@ def search_notes(q, limit=20):
         snip = d["body"][max(line_start, i - 60): i + 120].split("\n")[0].strip()
         hits.append((score, {"path": d["path"], "title": d["title"], "snippet": snip}))
     hits.sort(key=lambda h: (-h[0], h[1]["path"]))
-    return [h for _, h in hits[:limit]]
+    hits = [h for _, h in hits[:limit]]
+    if len(words) >= 3 or len(hits) < 5:  # a question, or few exact hits: notes that match by meaning go first (brain find)
+        try:
+            import find
+            near = [{"path": p, "title": t, "snippet": "answered this before" if w == "memory" else "matches by meaning"}
+                    for p, t, _, w in find.find(q, 5) if w != "words"]
+            seen = {h["path"] for h in near}
+            hits = near + [h for h in hits if h["path"] not in seen]
+        except Exception:
+            pass
+    return hits[:limit]
 
 
 # ---------------------------------------------------------------- attachments + web clipper
