@@ -89,7 +89,9 @@ function items(S, o) {
     spot: bad[0] ? [bad[0].name, "last run failed"] : null });
 
   // Projects: most active = most recently touched
-  const prj = (S.projects || []).filter(p => !p.archived && (!p.meta || !p.meta.status || p.meta.status === "active"));
+  // a project that is itself a section (School for a student) lives on its own tab, not in Build
+  const own = new Set(SECTIONS.filter(s => s.pack && s.key !== "build" && ((S.packs && S.packs.on) || []).includes(s.pack)).map(s => s.key));
+  const prj = (S.projects || []).filter(p => !p.archived && !own.has(p.slug) && (!p.meta || !p.meta.status || p.meta.status === "active"));
   const hot = prj.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))[0];
   mk("projects", "Projects", "fold", 30, { count: prj.length, cleared: !prj.length, why: `${prj.length} active`, summary: `${prj.length} active.`,
     rows: prj.map(p => [p.title, (p.meta && p.meta.summary) || p.tldr || ""]), spot: hot ? [hot.title, hot.tldr || (hot.meta && hot.meta.summary) || ""] : null });
@@ -298,7 +300,9 @@ function outline(cells, cw, rh, gap, radius) {
 
 // ---------- renderPart: one part's share of the content (all text escaped) ----------
 const ico = k => `<svg class="bt-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k] || ""}</svg>`;
-const rowHtml = (r, off) => `<div class="bt-row"${off ? " hidden" : ""}><b>${esc(r[0])}</b><span>${esc(r[1])}</span></div>`;
+// "+0.3%" reads green, "-1.0%" red, same as the phone
+const move = d => { const m = String(d || "").match(/([+\-−])\d+(?:\.\d+)?%/); return m ? (m[1] === "+" ? " class=\"up\"" : " class=\"down\"") : ""; };
+const rowHtml = (r, off) => `<div class="bt-row"${off ? " hidden" : ""}><b>${esc(r[0])}</b><span${move(r[1])}>${esc(r[1])}</span></div>`;
 const allBtn = (it, on) => `<div class="bt-more"${on ? "" : " hidden"}><button class="bt-all" data-all="${esc(it.key)}"${typeof it.count === "number" && it.count > (it.events || it.rows).length ? ' data-extra="1"' : ""}>All ${esc(it.count && typeof it.count === "number" ? Math.max(it.count, (it.events || it.rows).length) : (it.events || it.rows).length)} →</button></div>`;
 function renderPart(it, role, box, o) {
   box = box || { w: 400, h: 200 }; o = o || {};

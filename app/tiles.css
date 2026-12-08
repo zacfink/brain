@@ -39,6 +39,7 @@
 .bt-row { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; min-width: 0; }
 .bt-row b { color: var(--ink); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .bt-row span { flex: none; max-width: 55%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bt-row span.up { color: #2fa866; } .bt-row span.down { color: #e5484d; }
 .bt-brow { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; min-width: 0; }
 .bt-ev { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); min-width: 0; }
 .bt-ev > span { font: 500 12px var(--mono); color: var(--dim); }

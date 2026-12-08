@@ -217,3 +217,11 @@ test("sections follow the packs that are on, same rule as the Swift app", () => 
   const seeker = { ...state, tiles: [], packs: { on: ["job-seeker"] } }, s3 = T.sections(seeker, T.items(seeker, { today, all: true }));
   assert.deepEqual(s3.list.map(x => x.key), ["today", "career", "toolbox"]);
 });
+
+test("projects that are their own section stay out of Build", () => {
+  const S = { packs: { on: ["student", "builder"] }, projects: [
+    { slug: "school", title: "School", meta: { status: "active" } },
+    { slug: "whiteboard", title: "Whiteboard", meta: { status: "active" } }] };
+  const p = T.items(S).find(i => i.key === "projects");
+  assert.deepEqual(p.rows.map(r => r[0]), ["Whiteboard"]);
+});
