@@ -1077,7 +1077,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 b = self.body()
                 try:
                     import find
-                    if find.real_question(str(b.get("q", ""))) and str(b.get("path", "")).endswith(".md"):
+                    if find.real_question(str(b.get("q", ""))):  # won() rejects anything that isn't a countable note
                         find.won(str(b["q"])[:500], str(b["path"]), "brain-search")
                 except Exception:
                     pass

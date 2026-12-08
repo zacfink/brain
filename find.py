@@ -29,6 +29,8 @@ import build  # noqa: E402
 
 CACHE = os.path.expanduser(os.environ.get("BRAIN_FIND_CACHE") or "~/.cache/brain-find")
 OLLAMA = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+OLLAMA = OLLAMA if OLLAMA.startswith(("http://", "https://")) else "http://" + OLLAMA  # OLLAMA_HOST is often bare host:port
+DOWN = (OSError, ValueError, KeyError)  # Ollama off, bad host, missing model: fall back, never crash
 MODEL = os.environ.get("BRAIN_FIND_MODEL", "qwen3-embedding:0.6b")  # beat nomic-embed-text on reworded questions (real-bench/bench2.py)
 DOC_P, QUERY_P = ("search_document: ", "search_query: ") if MODEL.startswith("nomic") else \
                  ("", "Instruct: Given a personal question, retrieve the note that answers it\nQuery: ")
@@ -59,7 +61,7 @@ def load(name, default):
 
 def save(name, data):
     os.makedirs(CACHE, exist_ok=True)
-    tmp = os.path.join(CACHE, name + ".tmp")
+    tmp = os.path.join(CACHE, "%s.%d.tmp" % (name, os.getpid()))  # concurrent hooks must not share a tmp file
     with open(tmp, "w") as f:
         json.dump(data, f)
     os.replace(tmp, os.path.join(CACHE, name))
@@ -94,7 +96,7 @@ def vectors(docs, fresh=True):
     if stale:
         try:
             vs = embed([DOC_P + d["text"][:6000] for d in stale], timeout=120)
-        except OSError:
+        except DOWN:
             return None
         for d, v in zip(stale, vs):
             cache[d["path"]] = {"mtime": d["mtime"], "v": v}
@@ -126,9 +128,10 @@ def find(q, n=5, fresh=True):
     words = bm25(q, docs)
     vs, qv = None, None
     try:
-        qv = embed([QUERY_P + q], timeout=3)[0]
-        vs = vectors(docs, fresh)
-    except OSError:
+        if fresh or ready():  # hook path on a never-indexed folder: words only, no slow first embed
+            qv = embed([QUERY_P + q], timeout=3)[0]
+            vs = vectors(docs, fresh)
+    except DOWN:
         pass
     if vs and qv:
         cos = [dot(qv, vs[d["path"]]) if d["path"] in vs else 0 for d in docs]
@@ -148,13 +151,19 @@ def find(q, n=5, fresh=True):
 
 
 def won(q, path, source="manual", first=None):
+    path = note_rel(path, build.NOTES)  # '~/Notes/x.md', '/abs/x.md' or 'x.md' -> 'x.md'; '' if not a countable note
+    if not path:
+        return
     os.makedirs(CACHE, exist_ok=True)
     with open(os.path.join(CACHE, "wins.jsonl"), "a") as f:  # every win, kept: future training data (explainers/train)
         f.write(json.dumps({"ts": int(time.time()), "q": q, "path": path, "source": source, "first": first}) + "\n")
     mem = load(per_root("memory.json"), [])
     m = next((m for m in mem if m["q"] == q), None)
     if not m:
-        m = {"q": q, "v": embed([QUERY_P + q], timeout=5)[0], "answers": []}
+        try:
+            m = {"q": q, "v": embed([QUERY_P + q], timeout=5)[0], "answers": []}
+        except DOWN:  # Ollama off: the win is still in wins.jsonl, memory catches up next time
+            return
         mem.append(m)
     m["answers"] = [path] + [p for p in m["answers"] if p != path][:4]
     save(per_root("memory.json"), mem[-2000:])
@@ -181,7 +190,7 @@ def hook():
         save("hook-seen.json", (seen + [sid])[-500:])
         hits = [h for h in find(q, 3, fresh=False) if h[3] == "memory" or (h[3] == "meaning" and h[2] >= HOOK_MIN)]
         subprocess.Popen([sys.executable, os.path.abspath(__file__), "--index"], start_new_session=True,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # embed new/changed notes for next time
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # embed new/changed notes for next time
         if hits:
             print("[brain find] Notes that may answer this (check before trusting): "
                   + " | ".join(f"~/Notes/{p} ({t})" for p, t, _, _ in hits))
@@ -212,11 +221,9 @@ def scan_turns(turns, source, start=0):
     """turns: [(question, [(text, cwd), ...tool steps in order])]. First 2 notes touched per real question = wins."""
     n, first = 0, start == 0  # first: the session's opening question (stands on its own; follow-ups need context)
     for q, steps in turns:
-        q = q.strip()[:500]
+        q = q.split("(brain find:")[0].strip()
         if not real_question(q) or q.startswith(("<", "#", "[", "Caveat:", "You ", "You're ")) or len(q) >= 500:
             continue  # program-written prompts (Roundtable seats, README writers, injected context) aren't Zac's questions
-        if "(brain find:" in q:
-            q = q.split("(brain find:")[0].strip()
         got = []
         for text, cwd in steps:
             for m in NOTE_PATH.findall(text):
@@ -252,16 +259,17 @@ def codex_turns(path, start):
 
 def agy_turns(db, start, prompts):
     import sqlite3
-    turns, last = [], start
+    turns, last, todo = [], start, list(prompts)
     con = sqlite3.connect("file:%s?mode=ro" % db, uri=True)
     try:
         for idx, kind, blob in con.execute("select idx, step_type, step_payload from steps where idx >= ? order by idx", (start,)):
             text, last = (blob or b"").decode("utf-8", "replace"), idx + 1
-            if kind == 14:  # a user message; its text is in history.jsonl
-                q = next((q for q in prompts if q[:40] and q[:40] in text), None)
-                if q and not (turns and turns[-1][0] == q):
-                    turns.append([q, []])
-            elif turns:
+            if kind == 14:  # a user message; its text is in history.jsonl (taken in order, so repeats map right)
+                k = next((k for k, q in enumerate(todo) if q[:40] and q[:40] in text), None)
+                if k is not None:
+                    turns.append([todo[k], []])
+                    del todo[:k + 1]
+            elif kind == 132 and turns:  # tool calls only (15 = the model's own reply text)
                 turns[-1][1].append((text, None))
     finally:
         con.close()
@@ -316,9 +324,9 @@ def scan(backfill_claude=False):
                 continue
             try:
                 turns, upto = reader(f, old.get("upto", 0))
+                total[source] = total.get(source, 0) + scan_turns(turns, source, old.get("upto", 0))
             except Exception:
                 continue
-            total[source] = total.get(source, 0) + scan_turns(turns, source, old.get("upto", 0))
             state[key] = {"mtime": mtime, "upto": upto}
     save("scan.json", state)
     return total
@@ -353,6 +361,9 @@ def main(argv):
     if argv[:1] == ["--seen"]:
         return seen()
     if argv[:1] == ["--index"]:  # the Claude hook runs this in the background: embed changed notes, then scan logs
+        for f in glob.glob(os.path.join(CACHE, "prompt-*.json")):  # one per Claude session; keep 3 days
+            if time.time() - os.path.getmtime(f) > 3 * 86400:
+                os.remove(f)
         ok = vectors(notes()) is not None
         ok and scan()
         return 0 if ok else 1
