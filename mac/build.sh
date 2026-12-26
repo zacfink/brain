@@ -28,5 +28,5 @@ cat > "$C/Info.plist" <<PLIST
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
 PLIST
-codesign -s - --force "$APP" >/dev/null 2>&1 || true
+~/Projects/letter-icons/glass/apply.sh Brain "$APP" 2>/dev/null || codesign -s - --force "$APP" >/dev/null 2>&1 || true  # layered icon if this Mac has it
 echo "$APP"
