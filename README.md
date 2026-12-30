@@ -26,7 +26,7 @@ files, so any other agent that can read a folder can use them too; the stats and
 - **Edit in place:** every note, person and project page opens in a side panel with a live markdown preview. ⌘S saves the file.
 - **Reopen anything:** copy the command to resume a past Claude Code chat, open a project in VS Code, or open its live site.
 - **Map of everything:** if you've run graphify (the Claude Code skill) on your notes (`graphify-out/graph.json`), a Map tile draws the knowledge graph in the app's colours. Hover a dot to see its links, click to open its note, use the legend to focus one cluster, or search it: type a few letters and it suggests matching ideas and clusters, then flies to the one you pick.
-- **Themes:** six families, each with its own modes: Classic and Brain (Light, Soft light, Dark, Soft dark, or Auto to follow your system), Glass (Light or Dark, see-through in the Mac app), plus three unique ones, Phosphor, Riso and Swiss. Pick one in **Settings** on either device; with **Sync theme** on (the default, a switch on each) the other follows (shared through `claude/theme.json`), and off each keeps its own.
+- **Themes:** seven families, each with its own modes: Classic and Brain (Light, Soft light, Dark, Soft dark, or Auto to follow your system), Glass (Light or Dark, see-through in the Mac app), Pride (Light or Dark), plus three unique ones, Phosphor, Riso and Swiss. Pick one in **Settings** on either device; with **Sync theme** on (the default, a switch on each) the other follows (shared through `claude/theme.json`), and off each keeps its own.
 - **Your own tiles:** drop a markdown file in `tiles/` and it becomes a tile on the board that opens as its own page. An optional `refresh:` command keeps it live (see [Security](#security)). Hide any tile you don't use; the phone hides the same ones. Add `from: people` and `view: table` (or `view: board` with `group: circle`) and the tile becomes a live table or kanban board of that folder's notes, like an Obsidian Base; `columns:`, `sort: -field` and `where: field=value` shape it.
 - **Everything we've done:** one self-contained note per session, in a full-width timeline.
 - **People & me:** your profile and contacts, in the People tile on the board.
@@ -43,8 +43,8 @@ standard library, has no build step, and runs on macOS, Windows and Linux.
 
 ## How I actually use it
 
-I've run every Claude Code session through this since May 2026: 86 sessions across 15 projects, with 21 habits Claude
-follows on every session. A few things it has shipped:
+I've run every Claude Code session through this since May 2026. As of December 2026 that's 138 session notes, 28 project
+pages and 23 habits Claude follows on every session. A few things it has shipped:
 
 - **[qweb.dev](https://qweb.dev)**, the 2026 site for Queen's Web Development Club, which I co-chair: rebuilt in
   React + Supabase and shipped through PRs.

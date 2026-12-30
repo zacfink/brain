@@ -1,12 +1,12 @@
-"""Retake docs/screenshot.png (Mac) and docs/phone.png on the example notes, dated as if today were the demo's day.
+"""Retake docs/screenshot.png and docs/page.png (Mac) and docs/phone.png on the example notes, dated as if today were the demo's day.
 
     python3 docs/shots.py
 
-Copies example/ to a temp folder, shifts every date in it so the demo's "today" (Sept 14) becomes today, then renders
+Copies example/ to /Users/Shared/Notes (removed after), shifts every date in it so the demo's "today" (Sept 14) becomes today, then renders
 the desktop app (app/server.py) and the phone app (mobile/, fed the same notes through phone.py, no GitHub) in
 headless Chrome. The copy keeps example/.demo, so the server never shows the Mac's real routines or calls Claude.
 """
-import datetime, json, os, re, shutil, socket, subprocess, sys, tempfile, time
+import datetime, json, os, re, shutil, socket, subprocess, sys, time
 
 BRAIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEMO_TODAY = datetime.date(2026, 9, 14)
@@ -36,8 +36,8 @@ def shot(url, out, w, h, scale=1, phone=False):
 
 def main():
     days = (datetime.date.today() - DEMO_TODAY).days
-    tmp = tempfile.mkdtemp(prefix="brain-shots-")
-    notes = os.path.join(tmp, "notes")
+    notes = "/Users/Shared/Notes"  # the app shows /Users/<name>/ as ~/, so the pictures read ~/Notes/...
+    assert not os.path.exists(notes), notes + " already exists; move it first"
     shutil.copytree(os.path.join(BRAIN, "example"), notes)
     for root, _, files in os.walk(notes):
         for f in files:
@@ -53,6 +53,7 @@ def main():
     try:
         time.sleep(2.5)
         shot(f"http://127.0.0.1:{port}/", os.path.join(BRAIN, "docs", "screenshot.png"), 1440, 913)
+        shot(f"http://127.0.0.1:{port}/#people/priya-shah.md", os.path.join(BRAIN, "docs", "page.png"), 1440, 813)
     finally:
         srv.terminate()
 
@@ -78,8 +79,8 @@ def main():
         Image.open(out).crop((0, 0, 780, 1688)).save(out)
     finally:
         os.remove(page); os.remove(frame)
-    shutil.rmtree(tmp)
-    print("docs/screenshot.png and docs/phone.png updated")
+    shutil.rmtree(notes)
+    print("docs/screenshot.png, docs/page.png and docs/phone.png updated")
 
 
 if __name__ == "__main__":
