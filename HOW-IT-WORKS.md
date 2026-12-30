@@ -152,3 +152,9 @@ buttons read session ids from `~/.claude/projects`.
 **What I build on:** [Superpowers](https://github.com/obra/superpowers) (brainstorm, then spec, then plan, then
 test-first for anything real), [graphify](https://github.com/safishamsi/graphify) (the Map), and the impeccable
 design plugin for UI work. Brain is the glue: it's where the habits, the specs and every session's outcome live.
+
+## A year in
+
+I've run every Claude Code session through this since May 2026. As of December 2026 that's 138 session notes, 28 project pages and 23 habits. It helped ship [qweb.dev](https://qweb.dev) and [zacfinkelstein.ca](https://zacfinkelstein.ca), and it handles the weekly admin of a full course load.
+
+The habits are the part I'd copy. Each one exists because something went wrong once. I brought Claude a popular "LLM council" skill that runs 11 subagents per question, and it argued me out of it: same model, fake independence, and 10 to 20 times the tokens for an answer I can get by asking. That argument became a habit. **When I pitch a project, Claude argues against it first.**
